@@ -1,0 +1,56 @@
+<!--
+═════════════════════════════════════════════════════════════════════
+ARCHIVO:         index.html
+PROYECTO:        INGeniusCloud | BannerGo
+RESPONSABILIDAD: Entrada de la app de PRODUCCIÓN en GitHub Pages: la
+                 URL raíz (sin terminación) ES la app del TV — el TV
+                 se identifica con su token y muestra la programación
+                 de su cliente, o registra la primera vez — y
+                 ?app=Admin redirige al panel en GAS. El ?tv=N SOLO
+                 existe en el modelo de pruebas GAS: en GitHub no
+                 funciona (decisión del dueño).
+VERSIÓN:         1.4
+DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
+                 js/Registro_Script.js,
+                 la URL /exec del modelo GAS (pegada abajo)
+═════════════════════════════════════════════════════════════════════
+-->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BannerGo · Smart TV Signage</title>
+  <link rel="stylesheet" href="css/Core_CSS.css">
+</head>
+<body>
+  <div id="slide-container"></div>
+  <div id="pano-container">
+    <img id="pano-img" src="" alt="Banner panorámico">
+  </div>
+  <div id="cintillo"></div>
+  <div id="status-badge">Conectando…</div>
+
+  <script>
+    // PEGA AQUÍ tu URL /exec del modelo GAS (la app del TV la consume
+    // por JSONP y ?app=Admin redirige al panel que vive ahí). Ejemplo:
+    // window.BANNERGO_DATA_URL = 'https://script.google.com/macros/s/XXXX/exec';
+    window.BANNERGO_DATA_URL = 'https://script.google.com/macros/s/AKfycbwlclVgwQrukjI4VcL61fyQZLPvZW4PurwJVpvtBY5dUDRj3P90MDseixMgkP5LWN9F/exec';
+
+    // ROUTING (ES5): ?app=Admin (mayúsculas indistintas) → el panel en
+    // GAS. La URL raíz NO lleva terminación: es la app del TV. El
+    // ?tv=N no existe en GitHub (solo en el modelo de pruebas GAS).
+    var mApp = String(location.search || '').match(/[?&]app=([^&]*)/);
+    if (mApp && decodeURIComponent(mApp[1]).toLowerCase() === 'admin') {
+      if (window.BANNERGO_DATA_URL.indexOf('PEGA_AQUI') === -1) {
+        location.replace(window.BANNERGO_DATA_URL + '?app=admin');
+      } else {
+        document.getElementById('status-badge').textContent =
+          'Configura la URL /exec en index.html (BANNERGO_DATA_URL)';
+      }
+    }
+  </script>
+  <script src="js/Registro_Script.js"></script>
+  <script src="js/Core_Script.js"></script>
+</body>
+</html>
