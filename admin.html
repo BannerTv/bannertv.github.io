@@ -1,0 +1,251 @@
+<!--
+═════════════════════════════════════════════════════════════════════
+ARCHIVO:         admin.html
+PROYECTO:        INGeniusCloud | BannerTv
+RESPONSABILIDAD: Entrada de la app admin en GitHub Pages (producción): pantalla única con galería de Post y tablero de Pizarra; sus escrituras viajan por POST de acciones al /exec. ?app=Admin lleva aquí. El gemelo GAS es Admin_Script.html.
+VERSIÓN:         1.0
+DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Script.js, la URL /exec (pegada abajo)
+═════════════════════════════════════════════════════════════════════
+-->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BannerTv · Admin</title>
+  <link rel="stylesheet" href="css/Admin_CSS.css">
+</head>
+<body>
+<div class="app">
+  <header class="app-header">
+    <h1>Pizarra publicitaria <span class="cliente" id="header-cliente"></span></h1>
+    <div class="header-actions">
+      <button type="button" class="btn btn-secondary" id="btn-tv" title="Registrar un TV por su token">＋ TV</button>
+      <button type="button" class="btn btn-secondary" id="btn-deshacer" title="Volver al origen (última versión guardada)">Deshacer</button>
+      <button type="button" class="btn btn-secondary" id="btn-compact" disabled title="Eliminar filas vacías">Compactar</button>
+      <button type="button" class="btn btn-primary" id="btn-save" disabled>Guardar</button>
+      <span class="status-badge clean" id="status-badge">Guardado</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="galeria">
+      <div class="galeria-head">
+        <div class="galeria-head-text">
+          <h2>Galería de Post</h2>
+          <div class="galeria-hint">Arrastrá a la pizarra · no se agota</div>
+        </div>
+        <button type="button" class="btn-add-post" id="btn-add-post" title="Agregar Post"></button>
+      </div>
+      <div class="galeria-list" id="galeria-list"></div>
+    </aside>
+
+    <div class="board">
+      <div class="board-scroll" id="board-scroll">
+        <div class="board-head-row" id="board-head"></div>
+        <div class="rows-wrap" id="rows"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  // PEGA AQUÍ tu URL /exec del modelo GAS (el admin envía sus acciones
+  // aquí por POST). Ejemplo:
+  // window.BANNERTV_DATA_URL = 'https://script.google.com/macros/s/XXXX/exec';
+  window.BANNERTV_DATA_URL = 'PEGA_AQUI_TU_URL_EXEC';
+</script>
+<script src="js/Admin_Post_Script.js"></script>
+<script src="js/Admin_Pizarra_Script.js"></script>
+<script>
+  // ── ORQUESTACIÓN DEL PANEL (idéntica en el gemelo GAS): estado,
+  //    capa de datos por acción (google.script.run en GAS, POST en
+  //    GitHub), botones del header y registro de TV desde el admin.
+  window.BannerAdmin = {
+    estado: { tvs: [], posts: [], filas: [], dirty: false, partner: null },
+    drag: { actual: null },
+    constantes: { IMAGEN_SEG: 10 },
+
+    llamar: function (accion, datos, ok, fallo) {
+      if (window.google && google.script && google.script.run) {
+        google.script.run.withSuccessHandler(ok).withFailureHandler(fallo)[accion](datos);
+        return;
+      }
+      fetch(window.BANNERTV_DATA_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ accion: accion, datos: datos || {} })
+      }).then(function (r) { return r.json(); }).then(ok).catch(fallo);
+    },
+
+    cargar: function () {
+      var self = this;
+      this.llamar('obtenerDatosAdmin', {}, function (datos) {
+        if (datos && datos.status === 'ok') {
+          self.estado.partner = datos.partner;
+          self.estado.tvs = datos.tvs || [];
+          self.estado.posts = datos.posts || [];
+          var filas = (datos.pizarra && datos.pizarra.pizarra && datos.pizarra.pizarra.ciclo)
+            ? datos.pizarra.pizarra.ciclo : [];
+          self.estado.filas = filas.map(function (paso) {
+            var slots = Array.isArray(paso) ? paso : [paso];
+            return slots.map(function (s) {
+              return { tvs: (s && Array.isArray(s.tvs)) ? s.tvs.map(String) : [], ref: String((s && s.ref) || '') };
+            });
+          });
+          self.estado.dirty = false;
+          document.getElementById('header-cliente').textContent =
+            self.estado.partner ? '· ' + self.estado.partner.nombre : '';
+          self.render();
+        } else {
+          self.toast('Error: ' + ((datos && datos.message) || 'desconocido'));
+        }
+      }, function (err) {
+        self.toast('Error de red: ' + (err && err.message ? err.message : 'sin detalle'));
+      });
+    },
+
+    render: function () {
+      window.AdminPost.renderGaleria();
+      window.AdminPizarra.renderBoard();
+      this.updateBotones();
+    },
+
+    marcarDirty: function () { this.estado.dirty = true; this.updateBotones(); },
+
+    hayFilaVacia: function () { return window.AdminPizarra.hayFilaVacia(); },
+
+    updateBotones: function () {
+      var $badge = document.getElementById('status-badge');
+      var vacia = this.hayFilaVacia();
+      var btnCompact = document.getElementById('btn-compact');
+      var btnSave = document.getElementById('btn-save');
+      if (btnCompact) btnCompact.disabled = !vacia;
+      if (btnSave) btnSave.disabled = vacia || !this.estado.dirty;
+      if (vacia) { $badge.textContent = '● Fila vacía'; $badge.className = 'status-badge empty'; }
+      else if (this.estado.dirty) { $badge.textContent = '● Sin guardar'; $badge.className = 'status-badge dirty'; }
+      else { $badge.textContent = 'Guardado'; $badge.className = 'status-badge clean'; }
+    },
+
+    ghost: {
+      crear: function (post, evt) {
+        this.limpiar();
+        var g = document.createElement('div');
+        g.className = 'drag-ghost';
+        var t = window.AdminPost.crearThumb(post, 60);
+        g.appendChild(t);
+        document.body.appendChild(g);
+        this._nodo = g;
+        this.mover(evt.clientX, evt.clientY);
+        var vacia = new Image();
+        vacia.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        try { evt.dataTransfer.setDragImage(vacia, 0, 0); } catch (e) {}
+      },
+      mover: function (x, y) {
+        if (this._nodo) { this._nodo.style.left = x + 'px'; this._nodo.style.top = y + 'px'; }
+      },
+      limpiar: function () {
+        if (this._nodo && this._nodo.parentNode) this._nodo.parentNode.removeChild(this._nodo);
+        this._nodo = null;
+      }
+    },
+
+    toast: function (msg) {
+      var $toast = document.getElementById('toast');
+      $toast.textContent = msg;
+      $toast.classList.add('show');
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(function () { $toast.classList.remove('show'); }, 2400);
+    },
+
+    // ── REGISTRO DEL TV desde el admin: el TV muestra su token en
+    //    pantalla (solo lectura); el técnico lo escribe aquí con el
+    //    NOMBRE. La escritura viaja por acción del admin.
+    registrarTV: function () {
+      var overlay = document.createElement('div');
+      overlay.className = 'modal-overlay show';
+      var caja = document.createElement('div');
+      caja.className = 'modal';
+      caja.innerHTML = '<div class="modal-head"><h3 id="tv-modal-title">Registrar TV</h3></div>';
+      var body = document.createElement('div');
+      body.className = 'modal-body';
+      body.innerHTML = '<p style="font-size:12px;color:#64748b;margin:0 0 12px">Escribe el TOKEN que muestra el TV en su pantalla y el NOMBRE con el que se verá en el pipeline.</p>';
+      var inputTok = document.createElement('input');
+      inputTok.type = 'text';
+      inputTok.placeholder = 'TOKEN que muestra el TV';
+      inputTok.style.marginBottom = '10px';
+      body.appendChild(inputTok);
+      var inputNom = document.createElement('input');
+      inputNom.type = 'text';
+      inputNom.placeholder = 'NOMBRE del TV (ej: Barra 6)';
+      inputNom.style.marginBottom = '10px';
+      body.appendChild(inputNom);
+      var error = document.createElement('div');
+      error.style.cssText = 'min-height:16px;font-size:12px;color:#dc2626;margin:6px 0';
+      body.appendChild(error);
+      var acciones = document.createElement('div');
+      acciones.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'btn btn-secondary';
+      cancel.textContent = 'Cancelar';
+      cancel.addEventListener('click', function () { overlay.parentNode.removeChild(overlay); });
+      acciones.appendChild(cancel);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary';
+      btn.textContent = 'Registrar';
+      btn.addEventListener('click', function () {
+        var tok = inputTok.value.trim();
+        var nom = inputNom.value.trim();
+        if (!tok) { error.textContent = 'Escribe el TOKEN que muestra el TV.'; return; }
+        if (!nom) { error.textContent = 'Escribe el NOMBRE del TV.'; return; }
+        btn.disabled = true;
+        window.BannerAdmin.llamar('registrarTV', { nombre: nom, token: tok }, function (resp) {
+          overlay.parentNode.removeChild(overlay);
+          if (resp && resp.status === 'ok') {
+            window.BannerAdmin.toast(resp.message || 'TV registrado');
+            window.BannerAdmin.cargar();
+          } else {
+            window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
+          }
+        }, function () {
+          btn.disabled = false;
+          error.textContent = 'Sin conexión con el backend.';
+        });
+      });
+      acciones.appendChild(btn);
+      body.appendChild(acciones);
+      caja.appendChild(body);
+      overlay.appendChild(caja);
+      document.body.appendChild(overlay);
+    },
+
+    init: function () {
+      var self = this;
+      document.getElementById('btn-add-post').addEventListener('click', function () {
+        window.AdminPost.abrirModalPost(null);
+      });
+      document.getElementById('btn-deshacer').addEventListener('click', function () {
+        if (self.estado.dirty && !confirm('¿Deshacer los cambios y volver al origen?')) return;
+        self.cargar();
+      });
+      document.getElementById('btn-compact').addEventListener('click', function () {
+        window.AdminPizarra.compactar();
+      });
+      document.getElementById('btn-save').addEventListener('click', function () {
+        window.AdminPizarra.guardarPizarra();
+      });
+      document.getElementById('btn-tv').addEventListener('click', function () {
+        self.registrarTV();
+      });
+      window.AdminPost.init(document.getElementById('galeria-list'));
+      window.AdminPizarra.init(document.getElementById('board-head'), document.getElementById('rows'));
+      this.cargar();
+    }
+  };
+  BannerAdmin.init();
+</script>
+</body>
+</html>

@@ -2,28 +2,31 @@
 
 ARCHIVO:         Core_Script.html
 ESPEJO GITHUB:   github/js/Core_Script.js (subir a GitHub Pages; editar en GAS y pegar el contenido)
-PROYECTO:        INGeniusCloud | BannerGo
+PROYECTO:        INGeniusCloud | BannerTv
 RESPONSABILIDAD: CONTROL CENTRALIZADO del lado TV: en producción la
                  URL entra sin terminación, el TV se identifica con su
                  TOKEN (Registro_Script) y el backend devuelve su
                  programación filtrada por cliente con miTv; en el
                  modelo de pruebas GAS el ?tv=N elige el TV por
-                 posición. Resuelve el ciclo (pasos con SLOTS
-                 simultáneos de la PIZARRAJSON que lo incluyen, en
-                 orden) y reproduce sus piezas Imagen/Video/Marquesina
-                 — pieza de grupo (más de 1 TV) como banda continua
-                 sincronizada por reloj global y pieza individual como
-                 diapositiva con crossfade 0.8 s — más marquesina de
-                 texto grande y cintillo inferior por pieza. Refresco
-                 cada 60 s por hash comparado + respaldo offline en
-                 localStorage. WakeLock para no dormir la pantalla.
-                 ES5 puro (navegadores viejos de Smart TV).
-VERSIÓN:         1.6
+                 posición. Agenda por RELOJ DE PARED: las FILAS de la
+                 PIZARRA duran lo que dura su pieza más larga (DURACION
+                 de los metadatos en el POSTJSON), avanzan juntas en
+                 todos los TVs y repiten en loop; dentro de la fila
+                 todo es simultáneo — pieza de grupo (más de 1 TV)
+                 como banda continua sincronizada, pieza individual
+                 como diapositiva, el VIDEO congela en su último frame,
+                 la MARQUESINA gira en loop, la IMAGEN se sostiene y el
+                 TV sin pieza en la fila muestra «Vacío». Cintillo
+                 inferior solo para Imagen/Video. Refresco cada 60 s
+                 por hash comparado + respaldo offline en localStorage.
+                 WakeLock para no dormir la pantalla. ES5 puro
+                 (navegadores viejos de Smart TV).
+VERSIÓN:         1.7
 DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
-                 window.BANNERGO_TV) o index.html (Pages: URL raíz sin
-                 terminación + window.BANNERGO_DATA_URL),
+                 window.BANNERTV_TV) o index.html (Pages: URL raíz sin
+                 terminación + window.BANNERTV_DATA_URL),
                  Registro_Script.html (el token y la pantalla de
-                 registro), backend obtenerDatosBannerGo() /
+                 registro), backend obtenerDatosBannerTv() /
                  resolverPorToken() por google.script.run (modelo GAS)
                  o JSONP del /exec (producción).
 ════════════════════════════════════════════════════════════════════*/
@@ -33,21 +36,26 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
 
   var REFRESH_MS = 60000;                      // refresco por hash (semilla: 60 s)
   var CLAVE_RESPALDO = 'gas_cached_campaigns'; // respaldo offline (semilla)
-  var PASO_SEG = 10;        // slot de un paso sin duración propia (la BD ya no trae DURACIONSEG)
-  var VIDEO_SEG_TOPE = 60;  // techo del slot de vídeo por si 'ended' no llega
+  var PASO_SEG = 10;         // segundos de la imagen sola (regla del modelo)
+  var VIDEO_SEG_DEFECTO = 30; // vídeo sin DURACION en la BD
+  var MARQ_ANCHO_CHAR = 132;  // ancho estimado de carácter de la marquesina (px a 22vh)
   var VEL_DEFECTO = 100;    // px/s si la pieza no trae VELOCIDADMAX
   var CINTILLO_VEL = 150;   // px/s del cintillo inferior (lectura cómoda, análisis)
   var ESPACIO_TILE = 300;   // px de respiro entre repeticiones de la marquesina
 
-  var RAW_TV = parseInt(window.BANNERGO_TV, 10) || 1;
-  var TV_ETIQUETA = window.BANNERGO_TV ? String(RAW_TV) : 'TV';
+  var RAW_TV = parseInt(window.BANNERTV_TV, 10) || 1;
+  var TV_ETIQUETA = window.BANNERTV_TV ? String(RAW_TV) : 'TV';
 
   var hashActual = '';
   var acento = '#EA580C';   // color del énfasis *así*; setup.app.colorPrimario si existe
   var hbPendiente = true;   // el heartbeat de carga se dispara UNA vez
-  var pasos = [];           // el ciclo de ESTE TV: {post, grupo, indiceEnGrupo}
-  var indicePaso = 0;
-  var pasoTimer = null;
+  var filasMias = [];       // por fila: mi card {post, grupo, indice} o null (Vacío)
+  var filasDur = [];        // duración de cada fila (seg): la más larga de sus piezas
+  var totalCicloSeg = 0;    // suma de filasDur
+  var EPOCA = 0;            // ancla del reloj de pared (ms)
+  var filaActual = -1;
+  var filaTimer = null;
+  var vacioNodo = null;
   var bandaAnim = null;
   var cintilloAnim = null;
   var bandaNodos = [];      // clones de la banda activa (imagen, vídeo o texto)
@@ -74,19 +82,19 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   //    SOLO en la primera llamada de la carga)
   function cargarDatos(ok, fallo) {
     if (window.google && google.script && google.script.run) {
-      google.script.run.withSuccessHandler(ok).withFailureHandler(fallo).obtenerDatosBannerGo();
+      google.script.run.withSuccessHandler(ok).withFailureHandler(fallo).obtenerDatosBannerTv();
       return;
     }
-    var nombre = 'BANNERGO_JSONP_' + String(Date.now());
+    var nombre = 'BANNERTV_JSONP_' + String(Date.now());
     window[nombre] = ok;
     var extra = '';
-    if (!window.BANNERGO_TV && window.BannerGoRegistro) {
-      extra += '&token=' + encodeURIComponent(window.BannerGoRegistro.token());
+    if (!window.BANNERTV_TV && window.BannerTvRegistro) {
+      extra += '&token=' + encodeURIComponent(window.BannerTvRegistro.token());
       if (hbPendiente) { extra += '&hb=1'; hbPendiente = false; }
     }
     var script = document.createElement('script');
-    script.src = window.BANNERGO_DATA_URL +
-      (window.BANNERGO_DATA_URL.indexOf('?') === -1 ? '?' : '&') +
+    script.src = window.BANNERTV_DATA_URL +
+      (window.BANNERTV_DATA_URL.indexOf('?') === -1 ? '?' : '&') +
       'callback=' + nombre + extra;
     script.onerror = function () { fallo(new Error('No responde el /exec')); };
     document.body.appendChild(script);
@@ -99,9 +107,9 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   // ── Ciclo: si el hash no cambió, ni un píxel se remonta (semilla)
   function recibirDatos(datos) {
     if (!datos || datos.status !== 'ok') {
-      if (datos && datos.status === 'no_registrado' && window.BannerGoRegistro) {
+      if (datos && datos.status === 'no_registrado' && window.BannerTvRegistro) {
         avisar('TV sin registrar', true);
-        window.BannerGoRegistro.iniciar(function () {
+        window.BannerTvRegistro.iniciar(function () {
           cargarDatos(recibirDatos, respaldoOffline);
         });
         return;
@@ -150,8 +158,6 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
 
   // ── Montaje: resuelve ESTE TV en la Pizarra y arma su ciclo
   function montar(seccion) {
-    clearTimeout(pasoTimer);
-    pasoTimer = null;
     pararBanda();
     pararCintillo();
     limpiarBandaNodos();
@@ -181,29 +187,95 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
       return;
     }
 
-    pasos = [];
+    // ── FILAS: por cada fila de la Pizarra, la card de ESTE TV (o
+    //    Vacío) y la duración de la fila = su pieza más larga — todas
+    //    las duraciones salen de la BD (POSTJSON.meta.duracion), así
+    //    TODOS los TVs calculan la misma agenda.
+    filasMias = [];
+    filasDur = [];
+    totalCicloSeg = 0;
     for (var c = 0; c < pizarra.ciclo.length; c++) {
       var slots = pizarra.ciclo[c];
       if (!Array.isArray(slots)) slots = [slots];   // tolera el paso simple
+      var mia = null;
+      var durFila = 0;
       for (var s = 0; s < slots.length; s++) {
         var slot = slots[s];
         var tvsSlot = (slot && slot.tvs) || [];
         var idx = tvsSlot.indexOf(tv.id);
-        if (idx < 0) continue;
         var post = hallarPost(seccion.posts, slot.ref);
-        if (!post) continue;   // ref rota o pieza inactiva: el slot se salta
-        pasos.push({ post: post, grupo: tvsSlot.length, indiceEnGrupo: idx });
-        break;   // este TV ya encontró su slot en este paso
+        if (post) {
+          // la fila dura lo que dure su PIEZA MÁS LARGA (aunque esté
+          // en otro TV de la fila)
+          if (durDe(post) > durFila) durFila = durDe(post);
+          if (idx >= 0 && !mia) {
+            mia = { post: post, grupo: tvsSlot.length, indiceEnGrupo: idx };
+          }
+        }
       }
+      filasMias.push(mia);
+      // fila sin duración computable → PASO_SEG (regla del modelo)
+      if (durFila <= 0) durFila = PASO_SEG;
+      filasDur.push(durFila);
+      totalCicloSeg += durFila;
     }
 
-    if (pasos.length === 0) {
+    // ── ANCLA del reloj de pared: producción = la medianoche del día
+    //    (la agenda es determinista y todos los TVs avanzan JUNTOS);
+    //    modelo de pruebas GAS (?tv=N) = el momento del montaje (la
+    //    fila 1 arranca al abrir, para ensayar).
+    if (window.BANNERTV_TV) {
+      EPOCA = Date.now();
+    } else {
+      var hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
+      EPOCA = hoy.getTime();
+    }
+    filaActual = -1;
+
+    if (totalCicloSeg <= 0) {
       avisar('La Pizarra no asigna ninguna pieza activa a este TV', true);
       return;
     }
-    indicePaso = 0;
-    mostrarPaso(0);
-    avisar('Sincronizado · ' + pasos.length + ' pieza(s)');
+    clearInterval(filaTimer);
+    filaTimer = setInterval(function () { revisarFila(); }, 500);
+    revisarFila();
+    avisar('Sincronizado · ' + filasMias.length + ' fila(s)');
+  }
+
+  // ── Duración de una pieza: la DURACION del POSTJSON (metadatos del
+  //    archivo, llenada por el admin) con reglas de respaldo del modelo.
+  function durDe(post) {
+    if (post.duracion > 0) return post.duracion;
+    if (post.tipo === 'marquesina') {
+      var vel = post.velocidad || VEL_DEFECTO;
+      return Math.max(10, Math.round((String(post.texto || '').length * MARQ_ANCHO_CHAR) / vel));
+    }
+    if (post.tipo === 'imagen') return PASO_SEG;
+    return VIDEO_SEG_DEFECTO;   // video sin duración en la BD
+  }
+
+  // ── Fila vigente por reloj de pared (todos los TVs calculan la misma)
+  function filaVigente() {
+    var fase = ((Date.now() - EPOCA) / 1000) % totalCicloSeg;
+    var acumulado = 0;
+    for (var i = 0; i < filasDur.length; i++) {
+      acumulado += filasDur[i];
+      if (fase < acumulado) return i;
+    }
+    return filasDur.length - 1;
+  }
+
+  function revisarFila() {
+    var idx = filaVigente();
+    if (idx !== filaActual) mostrarFila(idx);
+  }
+
+  // ── Inicio de la fila vigente en segundos (para congelar videos)
+  function inicioDeFila(idx) {
+    var inicio = 0;
+    for (var i = 0; i < idx; i++) inicio += filasDur[i];
+    return inicio;
   }
 
   function hallarPost(posts, ref) {
@@ -214,11 +286,9 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     return null;
   }
 
-  function avanzar() {
-    if (pasos.length > 1) mostrarPaso((indicePaso + 1) % pasos.length);
-  }
-
-  // ── Limpia las diapositivas (pausando vídeos) cuando el paso entra
+  // ── Vacío: el TV sin pieza en la fila vigente (regla del modelo:
+  //    muestra «Vacío» y no detiene el ciclo)
+  // ── Limpia las diapositivas (pausando vídeos) cuando la fila entra
   //    en banda o marquesina: nada de nodos viejos escondidos
   function limpiarSlides() {
     var videos = $slides.querySelectorAll('video');
@@ -228,34 +298,58 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     $slides.innerHTML = '';
   }
 
-  // ── Un paso del ciclo: banda (grupo de más de 1 TV) o diapositiva
-  function mostrarPaso(indice) {
-    indicePaso = indice;
-    clearTimeout(pasoTimer);
-    pasoTimer = null;
+  function mostrarVacio() {
     pararBanda();
     limpiarBandaNodos();
+    limpiarSlides();
+    $panoBox.style.display = 'none';
+    $slides.style.display = 'none';
+    $cintillo.style.display = 'none';
+    if (!vacioNodo) {
+      vacioNodo = document.createElement('div');
+      vacioNodo.id = 'vacio';
+      vacioNodo.innerHTML = '<span class="ic">⚠</span><span>Vacío</span>';
+      document.body.appendChild(vacioNodo);
+    }
+    vacioNodo.style.display = 'flex';
+  }
 
-    var paso = pasos[indice];
-    var post = paso.post;
+  function ocultarVacio() {
+    if (vacioNodo) vacioNodo.style.display = 'none';
+  }
 
-    if (paso.grupo > 1 || post.tipo === 'texto') limpiarSlides();
+  // ── Una FILA del ciclo: mi card (o Vacío) — el avance lo marca el
+  //    reloj de pared (revisarFila), no un temporizador propio
+  function mostrarFila(idx) {
+    filaActual = idx;
+    pararBanda();
+    limpiarBandaNodos();
+    ocultarVacio();
+
+    var mia = filasMias[idx];
+
+    if (!mia) {
+      mostrarVacio();
+      return;
+    }
+
+    var post = mia.post;
+    var esBanda = mia.grupo > 1;
+
+    if (esBanda || post.tipo === 'marquesina' || post.tipo === 'texto') limpiarSlides();
 
     if (post.tipo === 'marquesina' || post.tipo === 'texto') {
-      montarMarquesina(post, paso);
+      limpiarSlides();
+      montarMarquesina(post, mia);
     } else if (post.tipo === 'video') {
-      if (paso.grupo > 1) montarVideoBanda(post, paso); else montarVideoSlide(post);
+      if (esBanda) montarVideoBanda(post, mia); else montarVideoSlide(post);
     } else {
-      if (paso.grupo > 1) montarImagenBanda(post, paso); else montarImagenSlide(post);
+      if (esBanda) montarImagenBanda(post, mia); else montarImagenSlide(post);
     }
 
-    cintilloMostrar(post.cintillo);
-
-    // slot del paso: el vídeo avanza solo cuando termina (su montador
-    // cuelga el 'ended'); el resto dura PASO_SEG
-    if (pasos.length > 1 && post.tipo !== 'video') {
-      pasoTimer = setTimeout(avanzar, PASO_SEG * 1000);
-    }
+    // cintillo: SOLO Imagen y Video (regla del modelo PIZARRAJSON)
+    if (post.tipo === 'marquesina') cintilloMostrar(null);
+    else cintilloMostrar(post.cintillo);
   }
 
   // ── DIAPOSITIVA (grupo de 1 TV): crossfade 0.8 s de la semilla
@@ -286,15 +380,11 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   function montarVideoSlide(post) {
     var video = document.createElement('video');
     video.muted = true;
-    video.loop = pasos.length === 1;    // eterno si es el único paso del TV
+    video.loop = false;                 // congela en su último frame hasta que la fila avance
     video.setAttribute('playsinline', 'playsinline');
     video.preload = 'auto';
     video.src = post.url;
     video.onerror = function () { avisar('Vídeo no carga: ' + post.id, true); };
-    if (pasos.length > 1) {
-      video.onended = avanzar;
-      pasoTimer = setTimeout(avanzar, VIDEO_SEG_TOPE * 1000);  // techo por si 'ended' no llega
-    }
     mostrarSlide(video);
     var arranque = video.play();
     if (arranque && arranque.catch) arranque.catch(function () {});
@@ -421,11 +511,16 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
           return clon;
         },
         function (nodo, ahora) {
-          // vídeo sincronizado por reloj de pared: si un tile se desvía
-          // más de 0.5 s del tiempo esperado, se corrige
+          // vídeo de la fila: reproduce desde el INICIO de la fila
+          // (reloj de pared) y se CONGELA en su último frame hasta que
+          // la fila avance — sincronizado entre los TVs del grupo
           var dur = video.duration || 0;
-          if (dur > 0 && Math.abs(nodo.currentTime - (ahora % dur)) > 0.5) {
-            try { nodo.currentTime = ahora % dur; } catch (e) {}
+          if (dur > 0) {
+            var dentroFila = Math.max(0, ahora - inicioDeFila(filaActual));
+            var esperado = Math.min(dentroFila, dur - 0.05);
+            if (Math.abs(nodo.currentTime - esperado) > 0.5) {
+              try { nodo.currentTime = esperado; } catch (e2) {}
+            }
           }
         }
       );
