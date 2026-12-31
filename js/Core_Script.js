@@ -18,10 +18,13 @@ RESPONSABILIDAD: CONTROL CENTRALIZADO del lado TV: en producción la
                  la MARQUESINA gira en loop, la IMAGEN se sostiene y el
                  TV sin pieza en la fila muestra «Vacío». Cintillo
                  inferior solo para Imagen/Video. Refresco cada 60 s
-                 por hash comparado + respaldo offline en localStorage.
-                 WakeLock para no dormir la pantalla. ES5 puro
+                 con ETag por hash (respuesta «sin_cambios» del
+                 backend), agenda anclada a la medianoche ajustada por
+                 la hora del SERVIDOR y respaldo offline en
+                 localStorage con TTL de 7 días. WakeLock para no
+                 dormir la pantalla. ES5 puro
                  (navegadores viejos de Smart TV).
-VERSIÓN:         1.7
+VERSIÓN:         1.8
 DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
                  window.BANNERTV_TV) o index.html (Pages: URL raíz sin
                  terminación + window.BANNERTV_DATA_URL),
@@ -36,6 +39,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
 
   var REFRESH_MS = 60000;                      // refresco por hash (semilla: 60 s)
   var CLAVE_RESPALDO = 'gas_cached_campaigns'; // respaldo offline (semilla)
+  var TTL_RESPALDO = 7 * 24 * 60 * 60 * 1000;  // el respaldo offline vence a los 7 días
   var PASO_SEG = 10;         // segundos de la imagen sola (regla del modelo)
   var VIDEO_SEG_DEFECTO = 30; // vídeo sin DURACION en la BD
   var MARQ_ANCHO_CHAR = 132;  // ancho estimado de carácter de la marquesina (px a 22vh)
@@ -46,7 +50,8 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   var RAW_TV = parseInt(window.BANNERTV_TV, 10) || 1;
   var TV_ETIQUETA = window.BANNERTV_TV ? String(RAW_TV) : 'TV';
 
-  var hashActual = '';
+  var hashActual = '';      // el hash que devuelve el backend (16 hex); local en el modelo GAS
+  var offsetActual = 0;     // diferencia entre el reloj del servidor y el del TV (ms)
   var acento = '#EA580C';   // color del énfasis *así*; setup.app.colorPrimario si existe
   var hbPendiente = true;   // el heartbeat de carga se dispara UNA vez
   var filasMias = [];       // por fila: mi card {post, grupo, indice} o null (Vacío)
@@ -91,6 +96,9 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     if (!window.BANNERTV_TV && window.BannerTvRegistro) {
       extra += '&token=' + encodeURIComponent(window.BannerTvRegistro.token());
       if (hbPendiente) { extra += '&hb=1'; hbPendiente = false; }
+      // ETag del poll: el hash de la última respuesta; si el backend
+      // calcula el mismo, responde «sin_cambios» (~50 bytes).
+      if (hashActual) { extra += '&h=' + encodeURIComponent(hashActual); }
     }
     var script = document.createElement('script');
     script.src = window.BANNERTV_DATA_URL +
@@ -104,21 +112,28 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     }, 15000);
   }
 
-  // ── Ciclo: si el hash no cambió, ni un píxel se remonta (semilla)
+  // ── Ciclo: la respuesta «sin_cambios» del backend (ETag por hash) no
+  //    remonta ni un píxel; en el modelo GAS de pruebas el hash es
+  //    local (JSON de la sección)
   function recibirDatos(datos) {
-    if (!datos || datos.status !== 'ok') {
-      if (datos && datos.status === 'no_registrado' && window.BannerTvRegistro) {
+    if (!datos) {
+      avisar('BD: respuesta inválida', true);
+      return;
+    }
+    if (datos.status === 'sin_cambios') return;   // nada cambió: ni un píxel
+    if (datos.status !== 'ok') {
+      if (datos.status === 'no_registrado' && window.BannerTvRegistro) {
         avisar('TV sin registrar', true);
         window.BannerTvRegistro.iniciar(function () {
           cargarDatos(recibirDatos, respaldoOffline);
         });
         return;
       }
-      if (datos && datos.status === 'tv_inactivo') {
+      if (datos.status === 'tv_inactivo') {
         avisar('TV ' + (datos.message || 'inactivo en la BD'), true);
         return;
       }
-      avisar('BD: ' + ((datos && datos.message) || 'respuesta inválida'), true);
+      avisar('BD: ' + (datos.message || 'respuesta inválida'), true);
       return;
     }
     var seccion = {
@@ -129,28 +144,38 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
       setup: datos.setup,
       miTv: datos.miTv || null
     };
-    var nuevoHash = JSON.stringify(seccion);
+    // Offset del reloj del servidor: la agenda de todos los TVs se
+    // ancla a la MISMA hora aunque el reloj del TV esté mal.
+    if (datos.timestamp) {
+      offsetActual = datos.timestamp - Date.now();
+    }
+    var nuevoHash = datos.hash || JSON.stringify(seccion);
     if (nuevoHash === hashActual) return;
     hashActual = nuevoHash;
-    try { localStorage.setItem(CLAVE_RESPALDO, nuevoHash); } catch (e) {}
+    try {
+      localStorage.setItem(CLAVE_RESPALDO, JSON.stringify({ ts: Date.now(), seccion: seccion }));
+    } catch (e) {}
     montar(seccion);
   }
 
-  // ── Respaldo offline: localStorage si el /exec no responde; un
-  //    cache de formato viejo se descarta por su forma
+  // ── Respaldo offline: localStorage si el /exec no responde, con TTL
+  //    de 7 días; un cache de formato viejo o vencido se descarta
   function respaldoOffline() {
     if (hashActual) return;
     var cache = null;
     try { cache = localStorage.getItem(CLAVE_RESPALDO); } catch (e) {}
     if (cache) {
       try {
-        var seccion = JSON.parse(cache);
-        if (seccion && seccion.posts && seccion.pizarra) {
+        var envuelto = JSON.parse(cache);
+        var seccion = (envuelto && envuelto.seccion) ? envuelto.seccion : null;
+        var fresco = (envuelto && envuelto.ts && (Date.now() - envuelto.ts) < TTL_RESPALDO);
+        if (fresco && seccion && seccion.posts && seccion.pizarra) {
           hashActual = cache;
           montar(seccion);
           avisar('Modo offline (respaldo local)', true);
           return;
         }
+        try { localStorage.removeItem(CLAVE_RESPALDO); } catch (e2) {}
       } catch (e) {}
     }
     avisar('Sin conexión con la BD', true);
@@ -220,16 +245,17 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
       totalCicloSeg += durFila;
     }
 
-    // ── ANCLA del reloj de pared: producción = la medianoche del día
-    //    (la agenda es determinista y todos los TVs avanzan JUNTOS);
+    // ── ANCLA del reloj de pared: producción = la medianoche ajustada
+    //    por la hora del SERVIDOR (la agenda es determinista y todos
+    //    los TVs avanzan JUNTOS aunque el reloj local esté mal);
     //    modelo de pruebas GAS (?tv=N) = el momento del montaje (la
     //    fila 1 arranca al abrir, para ensayar).
     if (window.BANNERTV_TV) {
       EPOCA = Date.now();
     } else {
-      var hoy = new Date();
-      hoy.setHours(0, 0, 0, 0);
-      EPOCA = hoy.getTime();
+      var ajustado = new Date(Date.now() + offsetActual);
+      ajustado.setHours(0, 0, 0, 0);
+      EPOCA = ajustado.getTime();
     }
     filaActual = -1;
 

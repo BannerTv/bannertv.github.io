@@ -3,8 +3,8 @@
 ARCHIVO:         Admin_Pizarra_Script.html
 ESPEJO GITHUB:   github/js/Admin_Pizarra_Script.js (subir a GitHub Pages; editar en GAS y pegar el contenido)
 PROYECTO:        INGeniusCloud | BannerTv
-RESPONSABILIDAD: Procesos de Pizarra del panel: tablero matriz (filas del ciclo × columnas de TV por NOMBRE), drag & drop de cards, resize sobre TVs contiguas, insertar/mover/compactar filas y guardado por acción.
-VERSIÓN:         1.0
+RESPONSABILIDAD: Procesos de Pizarra del panel: tablero matriz (filas del ciclo × columnas de TV por NOMBRE), drag & drop de cards, resize sobre TVs contiguas, insertar/mover/compactar filas y columnas, gestión de la flota en el tablero (contador X de Y, punto en línea, editar/quitar/mover columna, columna por asignar) y guardado por acción.
+VERSIÓN:         1.1
 DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (window.BannerAdmin: estado, llamar, marcarDirty, toast, drag), Admin_Post_Script.html (hallarPost, thumbs, info de card)
 ════════════════════════════════════════════════════════════════════*/
 
@@ -28,13 +28,24 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       });
     },
 
-    // ── Tablero: cabecera de TVs + filas del ciclo con insertadores
+    // ── Tablero: cabecera de TVs + filas del ciclo con insertadores.
+    //    La FLOTA se gestiona aquí mismo: cabecera con punto en línea,
+    //    acciones por columna (editar / quitar), contador «TVs: X de Y»
+    //    y la columna por asignar cuando la flota no está llena. Las
+    //    columnas quitadas en la sesión quedan como «Sin asignar» hasta
+    //    compactar (Guardar se bloquea con vacíos intermedios).
     renderBoard: function () {
+      var tvs = window.BannerAdmin.estado.tvs;
+      var flota = window.BannerAdmin.estado.flota || { limite: 0, registrados: tvs.length };
+      var hayLibre = flota.limite > 0 && tvs.length < flota.limite;
+      var total = tvs.length + (hayLibre ? 1 : 0);
+
       $boardHead.innerHTML = '';
-      $boardHead.style.setProperty('--num-tvs', window.BannerAdmin.estado.tvs.length);
+      $boardHead.style.setProperty('--num-tvs', total);
 
       var ctrl = document.createElement('div');
       ctrl.className = 'head-ctrl';
+      ctrl.textContent = 'TVs: ' + tvs.length + ' de ' + (flota.limite || tvs.length);
       $boardHead.appendChild(ctrl);
 
       var grupo = document.createElement('div');
@@ -42,21 +53,130 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       grupo.textContent = 'Televisores';
       $boardHead.appendChild(grupo);
 
-      window.BannerAdmin.estado.tvs.forEach(function (tv) {
-        var lbl = document.createElement('div');
-        lbl.className = 'head-tv';
-        lbl.textContent = tv.nombre;
-        lbl.title = tv.nombre;
-        $boardHead.appendChild(lbl);
+      tvs.forEach(function (tv) {
+        $boardHead.appendChild(AdminPizarra.crearHeadTV(tv, tv.sinAsignar));
       });
+      if (hayLibre) {
+        $boardHead.appendChild(AdminPizarra.crearHeadLibre());
+      }
 
       $rows.innerHTML = '';
-      $rows.style.setProperty('--num-tvs', window.BannerAdmin.estado.tvs.length);
+      $rows.style.setProperty('--num-tvs', total);
       $rows.appendChild(this.crearInsertRow(-1));
       var filas = window.BannerAdmin.estado.filas;
       filas.forEach(function (fila, idx) {
-        $rows.appendChild(AdminPizarra.renderRow(fila, idx));
+        $rows.appendChild(AdminPizarra.renderRow(fila, idx, hayLibre));
         $rows.appendChild(AdminPizarra.crearInsertRow(idx));
+      });
+    },
+
+    // ── Cabecera de UNA columna de TV: nombre + punto en línea +
+    //    acciones (editar, quitar) o el aviso «Sin asignar»
+    crearHeadTV: function (tv, sinAsignar) {
+      var lbl = document.createElement('div');
+      lbl.className = 'head-tv';
+      if (sinAsignar) {
+        lbl.classList.add('slot-libre');
+        lbl.textContent = 'Sin asignar';
+        return lbl;
+      }
+      var fila1 = document.createElement('span');
+      fila1.className = 'tv-linea';
+      var dot = document.createElement('span');
+      dot.className = 'tv-dot' + (tv.enLinea ? ' online' : '');
+      dot.title = tv.enLinea ? 'En línea' : 'Desconectado (apagado o dañado)';
+      fila1.appendChild(dot);
+      var nom = document.createElement('span');
+      nom.textContent = tv.nombre;
+      nom.title = tv.nombre + ' · ' + (tv.estado || '') + ' · ' + (tv.enLinea ? 'en línea' : 'desconectado');
+      fila1.appendChild(nom);
+      lbl.appendChild(fila1);
+
+      var acciones = document.createElement('span');
+      acciones.className = 'tv-acciones';
+      var btnEdit = document.createElement('button');
+      btnEdit.type = 'button';
+      btnEdit.className = 'tv-accion';
+      btnEdit.innerHTML = '✎';
+      btnEdit.title = 'Renombrar este TV';
+      btnEdit.addEventListener('click', function (e) {
+        e.stopPropagation();
+        window.BannerAdmin.editarTV(tv);
+      });
+      acciones.appendChild(btnEdit);
+      var btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = 'tv-accion tv-del';
+      btnDel.innerHTML = '✕';
+      btnDel.title = 'Quitar este TV (elimina su fila y su programación del ciclo)';
+      btnDel.addEventListener('click', function (e) {
+        e.stopPropagation();
+        window.BannerAdmin.quitarTV(tv);
+      });
+      acciones.appendChild(btnDel);
+      var btnLeft = document.createElement('button');
+      btnLeft.type = 'button';
+      btnLeft.className = 'tv-accion';
+      btnLeft.innerHTML = '←';
+      btnLeft.title = 'Mover la columna a la izquierda';
+      var idxTv = window.AdminPizarra.hallarTvIndex(tv.id);
+      btnLeft.disabled = idxTv <= 0;
+      btnLeft.addEventListener('click', function (e) {
+        e.stopPropagation();
+        window.AdminPizarra.moverColumna(tv.id, 'izquierda');
+      });
+      acciones.appendChild(btnLeft);
+      var btnRight = document.createElement('button');
+      btnRight.type = 'button';
+      btnRight.className = 'tv-accion';
+      btnRight.innerHTML = '→';
+      btnRight.title = 'Mover la columna a la derecha';
+      btnRight.disabled = idxTv < 0 || idxTv >= window.BannerAdmin.estado.tvs.length - 1;
+      btnRight.addEventListener('click', function (e) {
+        e.stopPropagation();
+        window.AdminPizarra.moverColumna(tv.id, 'derecha');
+      });
+      acciones.appendChild(btnRight);
+      lbl.appendChild(acciones);
+      return lbl;
+    },
+
+    // ── Cabecera de la columna POR ASIGNAR (última, solo si la flota
+    //    no está llena): abre el registro del TV
+    crearHeadLibre: function () {
+      var lbl = document.createElement('div');
+      lbl.className = 'head-tv slot-libre';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-asignar';
+      btn.innerHTML = '＋ Asignar';
+      btn.title = 'Registrar un TV y asignarlo a esta columna';
+      btn.addEventListener('click', function () {
+        window.BannerAdmin.registrarTV();
+      });
+      lbl.appendChild(btn);
+      return lbl;
+    },
+
+    // ── Mover la columna: intercambio local + persistido en la BD
+    //    (las cards apuntan al ID, así que reordenar no rompe el ciclo)
+    moverColumna: function (idtv, direccion) {
+      var tvs = window.BannerAdmin.estado.tvs;
+      var i = this.hallarTvIndex(idtv);
+      var j = direccion === 'izquierda' ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= tvs.length) return;
+      var tmp = tvs[i];
+      tvs[i] = tvs[j];
+      tvs[j] = tmp;
+      window.BannerAdmin.render();
+      window.BannerAdmin.llamar('moverTV', { idtv: idtv, direccion: direccion }, function (resp) {
+        if (resp && resp.status !== 'ok') {
+          window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
+          window.BannerAdmin.cargar();
+        }
+      }, function (err) {
+        window.BannerAdmin.toast('Error de red: ' + (err && err.message ? err.message : 'sin detalle'));
+        window.BannerAdmin.cargar();
       });
     },
 
@@ -84,7 +204,15 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       return false;
     },
 
-    renderRow: function (fila, idx) {
+    // ── Columna sin TV asignado (quedó tras quitar en esta sesión):
+    //    Guardar se bloquea mientras exista una
+    hayColumnaSinAsignar: function () {
+      var tvs = window.BannerAdmin.estado.tvs;
+      for (var i = 0; i < tvs.length; i++) if (tvs[i].sinAsignar) return true;
+      return false;
+    },
+
+    renderRow: function (fila, idx, hayLibre) {
       var row = document.createElement('div');
       row.className = 'row';
       row.dataset.rowIdx = idx;
@@ -133,6 +261,15 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       window.BannerAdmin.estado.tvs.forEach(function (tv, tvIdx) {
         rowLine.appendChild(AdminPizarra.renderCell(tv, tvIdx, fila, idx));
       });
+      if (hayLibre) {
+        var libre = document.createElement('div');
+        libre.className = 'tv-cell sin-asignar';
+        var avisoLibre = document.createElement('span');
+        avisoLibre.className = 'aviso-vacio';
+        avisoLibre.innerHTML = '<span>Sin asignar</span>';
+        libre.appendChild(avisoLibre);
+        rowLine.appendChild(libre);
+      }
 
       var layer = document.createElement('div');
       layer.className = 'card-layer';
@@ -151,6 +288,14 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
     renderCell: function (tv, tvIdx, fila, idx) {
       var cell = document.createElement('div');
       cell.className = 'tv-cell';
+      if (tv.sinAsignar) {
+        cell.classList.add('sin-asignar');
+        var avisoSin = document.createElement('span');
+        avisoSin.className = 'aviso-vacio';
+        avisoSin.innerHTML = '<span>Sin asignar</span>';
+        cell.appendChild(avisoSin);
+        return cell;
+      }
       cell.dataset.tvId = tv.id;
       cell.dataset.rowIdx = idx;
       cell.dataset.tvIdx = tvIdx;
@@ -267,7 +412,7 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
 
     hallarTvIndex: function (id) {
       var tvs = window.BannerAdmin.estado.tvs;
-      for (var i = 0; i < tvs.length; i++) if (tvs[i].id === id) return i;
+      for (var i = 0; i < tvs.length; i++) if (tvs[i] && !tvs[i].sinAsignar && tvs[i].id === id) return i;
       return -1;
     },
 
@@ -381,19 +526,28 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       window.BannerAdmin.render();
     },
 
-    // ── Compactar: elimina las filas vacías (misma función de siempre)
+    // ── Compactar: elimina las filas vacías Y corrige las columnas
+    //    sin asignar (las corre hacia la izquierda, como con las filas)
     compactar: function () {
       window.BannerAdmin.estado.filas = window.BannerAdmin.estado.filas.filter(function (f) {
         return f && f.length > 0;
+      });
+      window.BannerAdmin.estado.tvs = window.BannerAdmin.estado.tvs.filter(function (t) {
+        return t && !t.sinAsignar;
       });
       window.BannerAdmin.marcarDirty();
       window.BannerAdmin.render();
     },
 
-    // ── Guardar: valida filas vacías y envía PIZARRAJSON por acción
+    // ── Guardar: valida filas vacías y columnas sin asignar intermedias
+    //    (el dueño: si las hay, no se activa Guardar) y envía PIZARRAJSON
     guardarPizarra: function () {
       if (this.hayFilaVacia()) {
         alert('Hay filas vacías: quítalas o usa Compactar antes de guardar.');
+        return;
+      }
+      if (this.hayColumnaSinAsignar()) {
+        alert('Hay columnas sin asignar: usa Compactar para corregirlas antes de guardar.');
         return;
       }
       var filas = window.BannerAdmin.estado.filas;

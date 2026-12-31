@@ -9,7 +9,7 @@ RESPONSABILIDAD: Estilos del reproductor: lienzo negro a pantalla
                  de texto grande (.texto-banda), cintillo inferior
                  (#cintillo), pantalla de registro del TV (.registro)
                  y badge de estado abajo a la derecha.
-VERSIÓN:         1.4
+VERSIÓN:         1.5
 DEPENDENCIAS:    Core_Script.html (usa #slide-container, .slide,
                  #pano-container, #pano-img, #status-badge)
 ════════════════════════════════════════════════════════════════════*/
@@ -136,71 +136,48 @@ html, body {
 }
 .cintillo-linea .aco { color: #EA580C; margin: 0 0.15em; }
 
-/* Registro del TV: la URL de producción entra sin terminación; si la
-   BD no reconoce el token, esta pantalla lo da de alta. Sin hover
-   (pantalla táctil/TV) */
+/* Registro del TV: la URL de producción entra sin terminación y la BD
+   aún no reconoce el token. Pantalla de solo lectura con los 3 datos
+   en columna centrada, TAMAÑO DE PARED (vh): nombre de la app, hora
+   viva con segundos y el token en caja naranja. Sin hover (TV). */
 #registro {
   position: fixed;
   inset: 0;
   background: #000;
   z-index: 1000;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-}
-.registro-caja {
-  width: min(90vw, 560px);
-  background: #111;
-  border: 2px solid #EA580C;
-  border-radius: 12px;
-  padding: 28px;
-  color: #fff;
+  gap: 5vh;
+  text-align: center;
   font-family: system-ui, sans-serif;
 }
-.registro-caja h2 {
-  margin: 0 0 10px 0;
-  font-size: 26px;
+.registro-app {
+  font-size: 8vh;
+  font-weight: 700;
   color: #fff;
+  letter-spacing: 0.4vh;
+}
+.registro-hora {
+  font-size: 15vh;
+  font-weight: 600;
+  color: #fff;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .registro-token {
-  font-size: 16px;
+  font-size: 9vh;
   color: #EA580C;
   font-weight: 700;
-  letter-spacing: 1px;
-  margin-bottom: 12px;
+  border: 0.5vh solid #EA580C;
+  border-radius: 2vh;
+  padding: 1vh 5vh;
+  letter-spacing: 1.2vh;
+  line-height: 1.2;
 }
 .registro-ayuda {
-  font-size: 13px;
+  font-size: 3.2vh;
   color: #9ca3af;
   line-height: 1.5;
-  margin: 0 0 16px 0;
-}
-.registro-input {
-  width: 100%;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  font-size: 16px;
-  background: #1f2937;
-  color: #fff;
-  font-family: inherit;
-}
-.registro-btn {
-  width: 100%;
-  padding: 12px;
-  margin-top: 6px;
-  border: none;
-  border-radius: 6px;
-  background: #EA580C;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
-  font-family: inherit;
-}
-.registro-error {
-  min-height: 18px;
-  font-size: 13px;
-  color: #f87171;
-  margin: 6px 0;
 }

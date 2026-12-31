@@ -2,8 +2,8 @@
 ═════════════════════════════════════════════════════════════════════
 ARCHIVO:         admin.html
 PROYECTO:        INGeniusCloud | BannerTv
-RESPONSABILIDAD: Entrada de la app admin en GitHub Pages (producción): pantalla única con galería de Post y tablero de Pizarra; sus escrituras viajan por POST de acciones al /exec. ?app=Admin lleva aquí. El gemelo GAS es Admin_Script.html.
-VERSIÓN:         1.0
+RESPONSABILIDAD: Entrada de la app admin en GitHub Pages (producción): pantalla única con galería de Post y tablero de Pizarra; gestión de la flota de TVs (registro con límite, renombrar, quitar) y sus escrituras viajan por POST de acciones al /exec. ?app=Admin lleva aquí. El gemelo GAS es Admin_Script.html.
+VERSIÓN:         1.1
 DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Script.js, la URL /exec (pegada abajo)
 ═════════════════════════════════════════════════════════════════════
 -->
@@ -63,7 +63,7 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
   //    capa de datos por acción (google.script.run en GAS, POST en
   //    GitHub), botones del header y registro de TV desde el admin.
   window.BannerAdmin = {
-    estado: { tvs: [], posts: [], filas: [], dirty: false, partner: null },
+    estado: { tvs: [], flota: null, posts: [], filas: [], dirty: false, partner: null },
     drag: { actual: null },
     constantes: { IMAGEN_SEG: 10 },
 
@@ -85,6 +85,7 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
         if (datos && datos.status === 'ok') {
           self.estado.partner = datos.partner;
           self.estado.tvs = datos.tvs || [];
+          self.estado.flota = datos.flota || { limite: 0, registrados: (datos.tvs || []).length };
           self.estado.posts = datos.posts || [];
           var filas = (datos.pizarra && datos.pizarra.pizarra && datos.pizarra.pizarra.ciclo)
             ? datos.pizarra.pizarra.ciclo : [];
@@ -119,11 +120,13 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
     updateBotones: function () {
       var $badge = document.getElementById('status-badge');
       var vacia = this.hayFilaVacia();
+      var columnaLibre = window.AdminPizarra.hayColumnaSinAsignar();
       var btnCompact = document.getElementById('btn-compact');
       var btnSave = document.getElementById('btn-save');
-      if (btnCompact) btnCompact.disabled = !vacia;
-      if (btnSave) btnSave.disabled = vacia || !this.estado.dirty;
-      if (vacia) { $badge.textContent = '● Fila vacía'; $badge.className = 'status-badge empty'; }
+      if (btnCompact) btnCompact.disabled = !vacia && !columnaLibre;
+      if (btnSave) btnSave.disabled = vacia || columnaLibre || !this.estado.dirty;
+      if (columnaLibre) { $badge.textContent = '● Columna sin asignar'; $badge.className = 'status-badge empty'; }
+      else if (vacia) { $badge.textContent = '● Fila vacía'; $badge.className = 'status-badge empty'; }
       else if (this.estado.dirty) { $badge.textContent = '● Sin guardar'; $badge.className = 'status-badge dirty'; }
       else { $badge.textContent = 'Guardado'; $badge.className = 'status-badge clean'; }
     },
@@ -161,7 +164,8 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
 
     // ── REGISTRO DEL TV desde el admin: el TV muestra su token en
     //    pantalla (solo lectura); el técnico lo escribe aquí con el
-    //    NOMBRE. La escritura viaja por acción del admin.
+    //    NOMBRE. La flota está LIMITADA por cantidadTv (el backend
+    //    rechaza si está completa). La escritura viaja por acción.
     registrarTV: function () {
       var overlay = document.createElement('div');
       overlay.className = 'modal-overlay show';
@@ -170,17 +174,28 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
       caja.innerHTML = '<div class="modal-head"><h3 id="tv-modal-title">Registrar TV</h3></div>';
       var body = document.createElement('div');
       body.className = 'modal-body';
-      body.innerHTML = '<p style="font-size:12px;color:#64748b;margin:0 0 12px">Escribe el TOKEN que muestra el TV en su pantalla y el NOMBRE con el que se verá en el pipeline.</p>';
+      body.innerHTML = '<p style="font-size:12px;color:#64748b;margin:0 0 12px">Escribe el TOKEN que muestra el TV en su pantalla y el NOMBRE con el que se verá en la programación.</p>';
+      var flota = this.estado.flota || { limite: 0, registrados: this.estado.tvs.length };
+      var infoFlota = document.createElement('p');
+      infoFlota.style.cssText = 'font-size:12px;font-weight:700;color:#0f172a;margin:0 0 12px';
+      infoFlota.textContent = 'Flota: ' + this.estado.tvs.length + ' de ' + (flota.limite || this.estado.tvs.length) + ' TVs';
+      body.appendChild(infoFlota);
+      var cajaTok = document.createElement('div');
+      cajaTok.className = 'modal-field';
+      cajaTok.innerHTML = '<label>TOKEN que muestra el TV</label>';
       var inputTok = document.createElement('input');
       inputTok.type = 'text';
-      inputTok.placeholder = 'TOKEN que muestra el TV';
-      inputTok.style.marginBottom = '10px';
-      body.appendChild(inputTok);
+      inputTok.placeholder = 'Ej: 4K2X9P';
+      cajaTok.appendChild(inputTok);
+      body.appendChild(cajaTok);
+      var cajaNom = document.createElement('div');
+      cajaNom.className = 'modal-field';
+      cajaNom.innerHTML = '<label>NOMBRE del TV (ej: Barra 6)</label>';
       var inputNom = document.createElement('input');
       inputNom.type = 'text';
-      inputNom.placeholder = 'NOMBRE del TV (ej: Barra 6)';
-      inputNom.style.marginBottom = '10px';
-      body.appendChild(inputNom);
+      inputNom.placeholder = 'Ej: Barra 6';
+      cajaNom.appendChild(inputNom);
+      body.appendChild(cajaNom);
       var error = document.createElement('div');
       error.style.cssText = 'min-height:16px;font-size:12px;color:#dc2626;margin:6px 0';
       body.appendChild(error);
@@ -220,6 +235,103 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
       caja.appendChild(body);
       overlay.appendChild(caja);
       document.body.appendChild(overlay);
+    },
+
+    // ── RENOMBRAR un TV registrado (icono editar de su columna)
+    editarTV: function (tv) {
+      var overlay = document.createElement('div');
+      overlay.className = 'modal-overlay show';
+      var caja = document.createElement('div');
+      caja.className = 'modal';
+      caja.innerHTML = '<div class="modal-head"><h3>Renombrar TV</h3></div>';
+      var body = document.createElement('div');
+      body.className = 'modal-body';
+      var cajaNom = document.createElement('div');
+      cajaNom.className = 'modal-field';
+      cajaNom.innerHTML = '<label>NOMBRE del TV</label>';
+      var inputNom = document.createElement('input');
+      inputNom.type = 'text';
+      inputNom.value = tv.nombre || '';
+      inputNom.placeholder = 'Ej: Barra 6';
+      cajaNom.appendChild(inputNom);
+      body.appendChild(cajaNom);
+      var error = document.createElement('div');
+      error.style.cssText = 'min-height:16px;font-size:12px;color:#dc2626;margin:6px 0';
+      body.appendChild(error);
+      var acciones = document.createElement('div');
+      acciones.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'btn btn-secondary';
+      cancel.textContent = 'Cancelar';
+      cancel.addEventListener('click', function () { overlay.parentNode.removeChild(overlay); });
+      acciones.appendChild(cancel);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary';
+      btn.textContent = 'Guardar';
+      btn.addEventListener('click', function () {
+        var nom = inputNom.value.trim();
+        if (!nom) { error.textContent = 'Escribe el NOMBRE del TV.'; return; }
+        btn.disabled = true;
+        window.BannerAdmin.llamar('editarTV', { idtv: tv.id, nombre: nom }, function (resp) {
+          overlay.parentNode.removeChild(overlay);
+          if (resp && resp.status === 'ok') {
+            window.BannerAdmin.toast(resp.message || 'TV renombrado');
+            window.BannerAdmin.cargar();
+          } else {
+            btn.disabled = false;
+            error.textContent = (resp && resp.message) || 'desconocido';
+          }
+        }, function () {
+          btn.disabled = false;
+          error.textContent = 'Sin conexión con el backend.';
+        });
+      });
+      acciones.appendChild(btn);
+      body.appendChild(acciones);
+      caja.appendChild(body);
+      overlay.appendChild(caja);
+      document.body.appendChild(overlay);
+    },
+
+    // ── QUITAR un TV: el backend elimina físicamente su fila y quita su
+    //    programación del ciclo en la MISMA acción (decisión del dueño:
+    //    corre por cuenta del cliente). Pide confirmación con alerta.
+    //    La columna queda en pantalla como «Sin asignar» hasta compactar.
+    quitarTV: function (tv) {
+      var piezas = 0;
+      window.BannerAdmin.estado.filas.forEach(function (fila) {
+        fila.forEach(function (card) {
+          if (card.tvs.indexOf(tv.id) >= 0) piezas++;
+        });
+      });
+      var mensaje = piezas > 0
+        ? 'Se eliminará el TV «' + tv.nombre + '» de la tabla y sus ' + piezas + ' pieza(s) del ciclo de la Pizarra. Esta acción no se puede deshacer. ¿Continuar?'
+        : 'Se eliminará el TV «' + tv.nombre + '» de la tabla. Esta acción no se puede deshacer. ¿Continuar?';
+      if (!confirm(mensaje)) return;
+      window.BannerAdmin.llamar('quitarTV', { idtv: tv.id }, function (resp) {
+        if (resp && resp.status === 'ok') {
+          window.BannerAdmin.toast(resp.message || 'TV eliminado');
+          var tvs = window.BannerAdmin.estado.tvs;
+          for (var i = 0; i < tvs.length; i++) {
+            if (tvs[i] && tvs[i].id === tv.id) { tvs[i] = { sinAsignar: true }; break; }
+          }
+          var filas = window.BannerAdmin.estado.filas;
+          for (var f = 0; f < filas.length; f++) {
+            filas[f] = filas[f].map(function (card) {
+              return { tvs: card.tvs.filter(function (t) { return t !== tv.id; }), ref: card.ref };
+            }).filter(function (card) { return card.tvs.length > 0; });
+          }
+          window.BannerAdmin.estado.filas = filas.filter(function (fl) { return fl.length > 0; });
+          window.BannerAdmin.estado.dirty = false;
+          window.BannerAdmin.render();
+        } else {
+          window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
+        }
+      }, function () {
+        window.BannerAdmin.toast('Sin conexión con el backend.');
+      });
     },
 
     init: function () {

@@ -4,7 +4,7 @@ ARCHIVO:         Admin_CSS.html
 ESPEJO GITHUB:   github/css/Admin_CSS.css (subir a GitHub Pages; editar en GAS y pegar el contenido)
 PROYECTO:        INGeniusCloud | BannerTv
 RESPONSABILIDAD: Estilos completos del panel admin (pantalla única: galería + pizarra + modal), según el modelo v12 del dueño.
-VERSIÓN:         1.0
+VERSIÓN:         1.1
 DEPENDENCIAS:    ninguno
 ════════════════════════════════════════════════════════════════════*/
 
@@ -685,3 +685,82 @@ DEPENDENCIAS:    ninguno
   gap: 8px;
 }
 
+
+/* ── Flota de TVs en el tablero: punto en línea, acciones por columna
+   y la columna por asignar ── */
+.head-tv {
+  flex-direction: column;
+  gap: 2px;
+}
+.head-tv .tv-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #94a3b8; flex-shrink: 0;
+}
+.head-tv .tv-dot.online {
+  background: #16a34a;
+  box-shadow: 0 0 4px rgba(22, 163, 74, 0.5);
+}
+.head-tv .tv-estado {
+  font-size: 9px; color: var(--text-4); line-height: 1;
+}
+.tv-acciones {
+  display: flex; gap: 2px; margin-top: 2px;
+}
+.tv-accion {
+  width: 20px; height: 18px;
+  background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(15, 23, 42, 0.15);
+  border-radius: var(--r-sm); cursor: pointer;
+  color: var(--text-2); font-size: 10px; font-family: inherit;
+  display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1; padding: 0; transition: all .15s;
+}
+.tv-accion:hover { background: #ffffff; color: #000000; }
+.tv-accion.tv-del { color: var(--danger); border-color: #fca5a5; }
+.tv-accion.tv-del:hover { background: var(--danger-soft); color: var(--danger); }
+.head-tv.slot-libre {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  color: var(--text-4);
+}
+.head-tv.slot-libre .btn-asignar {
+  background: var(--accent); color: #fff;
+  border: none; border-radius: var(--r-sm);
+  padding: 4px 8px; font-size: 10px; font-weight: 700;
+  cursor: pointer; font-family: inherit;
+}
+.tv-cell.sin-asignar {
+  background: transparent;
+  border-style: dotted;
+  color: var(--text-4);
+}
+
+/* Altura libre de la cabecera de TV: punto + nombre + acciones */
+.head-tv {
+  height: auto;
+  min-height: 20px;
+}
+
+/* Cabecera de columna de TV con espacio para punto + nombre + acciones */
+.board-head-row {
+  height: auto;
+  min-height: var(--head-h);
+}
+.board-head-row .head-tv {
+  height: auto;
+  min-height: 44px;
+  line-height: 1.2;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.board-head-row .head-tv .tv-linea {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.board-head-row .head-tv .tv-linea span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
