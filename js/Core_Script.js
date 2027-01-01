@@ -17,14 +17,18 @@ RESPONSABILIDAD: CONTROL CENTRALIZADO del lado TV: en producción la
                  como diapositiva, el VIDEO congela en su último frame,
                  la MARQUESINA gira en loop, la IMAGEN se sostiene y el
                  TV sin pieza en la fila muestra «Vacío». Cintillo
-                 inferior solo para Imagen/Video. Refresco cada 60 s
+                 inferior solo para Imagen/Video; franja del aviso de
+                 urgencia con posición (header/mitad/footer). La
+                 marquesina aplica su DISEÑO del catálogo MARQUESJSON
+                 (fondo, color de fuente, tipografía, peso y tamaño) y
+                 el énfasis *así* va en NEGRITA sin color. Refresco cada 60 s
                  con ETag por hash (respuesta «sin_cambios» del
                  backend), agenda anclada a la medianoche ajustada por
                  la hora del SERVIDOR y respaldo offline en
                  localStorage con TTL de 7 días. WakeLock para no
                  dormir la pantalla. ES5 puro
                  (navegadores viejos de Smart TV).
-VERSIÓN:         1.8
+VERSIÓN:         1.9
 DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
                  window.BANNERTV_TV) o index.html (Pages: URL raíz sin
                  terminación + window.BANNERTV_DATA_URL),
@@ -37,22 +41,23 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
 (function () {
   'use strict';
 
-  var REFRESH_MS = 60000;                      // refresco por hash (semilla: 60 s)
-  var CLAVE_RESPALDO = 'gas_cached_campaigns'; // respaldo offline (semilla)
-  var TTL_RESPALDO = 7 * 24 * 60 * 60 * 1000;  // el respaldo offline vence a los 7 días
-  var PASO_SEG = 10;         // segundos de la imagen sola (regla del modelo)
-  var VIDEO_SEG_DEFECTO = 30; // vídeo sin DURACION en la BD
-  var MARQ_ANCHO_CHAR = 132;  // ancho estimado de carácter de la marquesina (px a 22vh)
-  var VEL_DEFECTO = 100;    // px/s si la pieza no trae VELOCIDADMAX
-  var CINTILLO_VEL = 150;   // px/s del cintillo inferior (lectura cómoda, análisis)
-  var ESPACIO_TILE = 300;   // px de respiro entre repeticiones de la marquesina
+  var C = (window.BannerConstantes && window.BannerConstantes.player) || {};
+  var REFRESH_MS = C.refrescoMs || 60000;            // refresco por hash (semilla: 60 s)
+  var CLAVE_RESPALDO = 'gas_cached_campaigns';       // respaldo offline (semilla)
+  var TTL_RESPALDO = (C.ttlRespaldoDias || 7) * 24 * 60 * 60 * 1000; // el respaldo vence a los 7 días
+  var PASO_SEG = C.pasoSeg || 10;                    // segundos de la imagen sola (regla del modelo)
+  var VIDEO_SEG_DEFECTO = C.videoSegDefecto || 30;   // vídeo sin DURACION en la BD
+  var MARQ_ANCHO_CHAR = C.marqAnchoChar || 132;      // ancho estimado de carácter SIN diseño
+  var VEL_DEFECTO = C.velDefecto || 100;             // px/s si la pieza no trae VELOCIDADMAX
+  var CINTILLO_VEL = C.cintilloVel || 150;           // px/s del cintillo inferior (lectura cómoda)
+  var ESPACIO_TILE = C.espacioTile || 300;           // px de respiro entre repeticiones de la marquesina
 
   var RAW_TV = parseInt(window.BANNERTV_TV, 10) || 1;
   var TV_ETIQUETA = window.BANNERTV_TV ? String(RAW_TV) : 'TV';
 
   var hashActual = '';      // el hash que devuelve el backend (16 hex); local en el modelo GAS
   var offsetActual = 0;     // diferencia entre el reloj del servidor y el del TV (ms)
-  var acento = '#EA580C';   // color del énfasis *así*; setup.app.colorPrimario si existe
+  var avisoNodo = null;     // la franja del aviso de urgencia (P5)
   var hbPendiente = true;   // el heartbeat de carga se dispara UNA vez
   var filasMias = [];       // por fila: mi card {post, grupo, indice} o null (Vacío)
   var filasDur = [];        // duración de cada fila (seg): la más larga de sus piezas
@@ -142,6 +147,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
       posts: datos.posts,
       pizarra: datos.pizarra,
       setup: datos.setup,
+      aviso: datos.aviso || null,
       miTv: datos.miTv || null
     };
     // Offset del reloj del servidor: la agenda de todos los TVs se
@@ -181,16 +187,38 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     avisar('Sin conexión con la BD', true);
   }
 
+  // ── Franja del AVISO DE URGENCIA (P5): overlay fijo en la posición
+  //    elegida en el panel (header / mitad_pantalla / footer sobre el
+  //    cintillo), con fondo de urgencia y el texto en negrita. Se pinta
+  //    en cada montaje: el hash cambia cuando el aviso se enciende,
+  //    cambia o se apaga.
+  function pintarAviso(aviso) {
+    if (!aviso || !aviso.texto) {
+      if (avisoNodo) avisoNodo.style.display = 'none';
+      return;
+    }
+    if (!avisoNodo) {
+      avisoNodo = document.createElement('div');
+      avisoNodo.className = 'aviso-urgencia';
+      document.body.appendChild(avisoNodo);
+    }
+    avisoNodo.innerHTML = '';
+    var linea = document.createElement('div');
+    linea.className = 'aviso-linea';
+    linea.appendChild(textoConAcentos(aviso.texto));
+    avisoNodo.appendChild(linea);
+    var pos = String(aviso.posicion || 'footer');
+    avisoNodo.className = 'aviso-urgencia pos-' + pos;
+    avisoNodo.style.display = 'block';
+  }
+
   // ── Montaje: resuelve ESTE TV en la Pizarra y arma su ciclo
   function montar(seccion) {
     pararBanda();
     pararCintillo();
     limpiarBandaNodos();
     $cintillo.style.display = 'none';
-
-    if (seccion.setup && seccion.setup.app && seccion.setup.app.colorPrimario) {
-      acento = seccion.setup.app.colorPrimario;
-    }
+    pintarAviso(seccion.aviso);
 
     var tv = null;
     if (seccion.miTv && seccion.miTv.id) {
@@ -270,12 +298,13 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   }
 
   // ── Duración de una pieza: la DURACION del POSTJSON (metadatos del
-  //    archivo, llenada por el admin) con reglas de respaldo del modelo.
+  //    archivo, llenada por el admin — en la marquesina se mide el
+  //    texto real con el diseño al guardar) con reglas de respaldo.
   function durDe(post) {
     if (post.duracion > 0) return post.duracion;
     if (post.tipo === 'marquesina') {
       var vel = post.velocidad || VEL_DEFECTO;
-      return Math.max(10, Math.round((String(post.texto || '').length * MARQ_ANCHO_CHAR) / vel));
+      return Math.max(10, Math.round((String(post.contenido || '').length * MARQ_ANCHO_CHAR) / vel));
     }
     if (post.tipo === 'imagen') return PASO_SEG;
     return VIDEO_SEG_DEFECTO;   // video sin duración en la BD
@@ -556,18 +585,30 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     video.src = post.url;
   }
 
-  // ── Marquesina: el texto de la pieza TEXTO como letras grandes; en
-  //    grupo fluye por los TV del grupo y en TV única recorre la pantalla
+  // ── Marquesina: el TEXTO de CONTENIDO como letras grandes con su
+  //    DISEÑO del catálogo (colorFondo, colorFuente, tipografia, peso,
+  //    tamaño); en grupo fluye por los TV del grupo y en TV única
+  //    recorre la pantalla. Sin diseño: aspecto de siempre.
   function montarMarquesina(post, paso) {
     $slides.style.display = 'none';
     $panoBox.style.display = 'block';
     $panoImg.style.display = 'none';
 
     var g = geometriaBanda(paso);
+    var d = post.diseno || null;
+    function aplicarEstilos(nodo) {
+      if (!d) return;
+      if (d.colorFondo) nodo.style.background = d.colorFondo;
+      if (d.colorFuente) nodo.style.color = d.colorFuente;
+      if (d.tipografia) nodo.style.fontFamily = "'" + d.tipografia + "', sans-serif";
+      if (d.peso) nodo.style.fontWeight = String(d.peso);
+      if (d.tamano) nodo.style.fontSize = d.tamano;
+    }
     var tile = document.createElement('div');
     tile.className = 'texto-banda';
     tile.style.paddingRight = ESPACIO_TILE + 'px';
-    tile.appendChild(textoConAcentos(post.texto || post.marquesina || post.nombre || post.id));
+    aplicarEstilos(tile);
+    tile.appendChild(textoConAcentos(post.contenido || post.nombre || post.id));
     $panoBox.appendChild(tile);
     bandaNodos.push(tile);
 
@@ -580,14 +621,16 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
         var clon = document.createElement('div');
         clon.className = 'texto-banda';
         clon.style.paddingRight = ESPACIO_TILE + 'px';
-        clon.appendChild(textoConAcentos(post.texto || post.marquesina || post.nombre || post.id));
+        aplicarEstilos(clon);
+        clon.appendChild(textoConAcentos(post.contenido || post.nombre || post.id));
         return clon;
       }
     );
   }
 
-  // ── El énfasis *así* de la BD se renderiza como acento del color de
-  //    la marca (texto escapado: nodos, jamás innerHTML)
+  // ── El énfasis *así* de la BD se renderiza en NEGRITA sin color
+  //    (orden del dueño: el naranja no es de esta app; texto escapado:
+  //    nodos, jamás innerHTML)
   function textoConAcentos(texto) {
     var frag = document.createDocumentFragment();
     var partes = String(texto).split('*');
@@ -595,10 +638,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
       if (!partes[i]) continue;
       var span = document.createElement('span');
       span.textContent = partes[i];
-      if (i % 2 === 1) {
-        span.className = 'aco';
-        span.style.color = acento;
-      }
+      if (i % 2 === 1) span.className = 'aco';
       frag.appendChild(span);
     }
     return frag;

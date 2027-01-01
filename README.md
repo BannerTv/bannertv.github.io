@@ -10,12 +10,14 @@ y el panel del técnico.
 |---|---|
 | `index.html` | La app del TV: la URL raíz del sitio ES la pantalla del TV (token + programación). `?app=Admin` redirige al panel. |
 | `admin.html` | El panel admin (galería de Post + Pizarra + gestión de la flota de TVs). |
-| `css/Core_CSS.css` | Estilos del player y de la pantalla de registro del TV. |
+| `css/Core_CSS.css` | Estilos del player, pantalla de registro y franja de urgencia. |
 | `css/Admin_CSS.css` | Estilos del panel admin. |
 | `js/Core_Script.js` | Motor del player: agenda por reloj de pared anclada a la hora del servidor, banda, marquesina, cintillo, refresco 60 s con ETag, respaldo offline de 7 días. |
 | `js/Registro_Script.js` | Pantalla del TV sin registrar (token grande + hora). |
-| `js/Admin_Post_Script.js` | Galería y modal de Post del panel. |
-| `js/Admin_Pizarra_Script.js` | Tablero matriz de la Pizarra (drag & drop, resize) y gestión de la flota en el tablero: contador «TVs: X de Y», punto en línea, editar/quitar/mover columna y la columna por asignar. |
+| `js/Admin_Post_Script.js` | Galería y modal de Post del panel: CONTENIDO dual, chips del catálogo MARQUESJSON con miniatura y duración medida. |
+| `js/Constantes.js` | Biblioteca de constantes del frontend (refresco, respaldo, urgencia). |
+| `js/Iconos.js` | Biblioteca de iconos SVG (TV encendido/apagado). |
+| `js/Admin_Pizarra_Script.js` | Tablero matriz de la Pizarra (drag & drop, resize): cantidadTv columnas siempre, iconos de encendido/apagado, botón Registrar Tv en las columnas libres y Guardar cambios en lote. |
 
 ## Configuración (una sola vez por archivo)
 

@@ -9,7 +9,7 @@ RESPONSABILIDAD: Estilos del reproductor: lienzo negro a pantalla
                  de texto grande (.texto-banda), cintillo inferior
                  (#cintillo), pantalla de registro del TV (.registro)
                  y badge de estado abajo a la derecha.
-VERSIÓN:         1.5
+VERSIÓN:         1.6
 DEPENDENCIAS:    Core_Script.html (usa #slide-container, .slide,
                  #pano-container, #pano-img, #status-badge)
 ════════════════════════════════════════════════════════════════════*/
@@ -107,7 +107,7 @@ html, body {
   color: #fff;
   will-change: transform;
 }
-.texto-banda .aco { color: #EA580C; margin: 0 0.15em; }
+.texto-banda .aco { font-weight: 800; margin: 0 0.15em; }
 
 /* Cintillo inferior: franja fija sobre cualquier pieza con el mensaje
    de la pieza activa; su línea corre por transform (GPU) */
@@ -134,7 +134,7 @@ html, body {
   color: #fff;
   will-change: transform;
 }
-.cintillo-linea .aco { color: #EA580C; margin: 0 0.15em; }
+.cintillo-linea .aco { font-weight: 800; margin: 0 0.15em; }
 
 /* Registro del TV: la URL de producción entra sin terminación y la BD
    aún no reconoce el token. Pantalla de solo lectura con los 3 datos
@@ -181,3 +181,34 @@ html, body {
   color: #9ca3af;
   line-height: 1.5;
 }
+
+/* ── AVISO DE URGENCIA (04 Pizarra.gs · CacheService): franja fija
+   sobre cualquier pieza, en la POSICIÓN elegida en el panel:
+   header (arriba), mitad_pantalla (centro) o footer (sobre el
+   cintillo). Fondo de urgencia y texto grande en negrita. */
+.aviso-urgencia {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 999;
+  overflow: hidden;
+}
+.aviso-urgencia.pos-header { top: 0; }
+.aviso-urgencia.pos-mitad_pantalla { top: 50%; transform: translateY(-50%); }
+.aviso-urgencia.pos-footer { bottom: 90px; }
+.aviso-linea {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 90px;
+  padding: 12px 40px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 48px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+}
+.aviso-linea .aco { font-weight: 800; }

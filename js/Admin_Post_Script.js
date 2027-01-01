@@ -3,8 +3,8 @@
 ARCHIVO:         Admin_Post_Script.html
 ESPEJO GITHUB:   github/js/Admin_Post_Script.js (subir a GitHub Pages; editar en GAS y pegar el contenido)
 PROYECTO:        INGeniusCloud | BannerTv
-RESPONSABILIDAD: Procesos de Post del panel: galería con miniaturas de Drive, modal de creación/edición (duración leída de los metadatos del video), guardado por acción y eliminación con protección de ciclo.
-VERSIÓN:         1.0
+RESPONSABILIDAD: Procesos de Post del panel: galería con miniaturas de Drive, modal de creación/edición con CONTENIDO dual (URL de Drive o texto de la marquesina), chips del catálogo MARQUESJSON con miniatura del modelo elegido, duración de la marquesina medida con el diseño, botón Actualizar (Guardar queda reservado a la programación) y eliminación con protección de ciclo.
+VERSIÓN:         1.1
 DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (window.BannerAdmin: estado, llamar, marcarDirty, toast, drag), Admin_Pizarra_Script.html (recarga el tablero cuando cambia la galería)
 ════════════════════════════════════════════════════════════════════*/
 
@@ -119,7 +119,7 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
 
     nombreDePost: function (post) {
       if (post.nombre) return post.nombre;
-      if (post.tipo === 'Marquesina' && post.texto) return post.texto;
+      if (post.tipo === 'Marquesina' && post.contenido) return post.contenido;
       return 'Archivo ' + String(post.idpost || '').substring(0, 6);
     },
 
@@ -252,10 +252,29 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       divTipo.appendChild(tipoCards);
       body.appendChild(divTipo);
 
-      body.appendChild(campo('field-texto', 'TEXTO (solo Marquesina)', 'text', 'Texto que se mostrará'));
-      body.appendChild(campo('field-url', 'URLARCHIVO (Imagen/Video)', 'text', 'https://drive.google.com/file/d/...'));
+      body.appendChild(campo('field-contenido', 'CONTENIDO — URL de Drive', 'text', 'https://drive.google.com/file/d/...'));
       body.appendChild(campo('field-vel', 'VELOCIDADMAX px/s (banda y marquesina)', 'text', '500'));
       body.appendChild(campo('field-cint', 'Cintillo inferior (opcional, Imagen/Video)', 'textarea', 'Texto del cintillo inferior'));
+
+      // ── MARQUESINA · chips del catálogo MARQUESJSON + miniatura del
+      //    modelo elegido (P1 del dueño); oculto salvo tipo Marquesina
+      var divMarq = document.createElement('div');
+      divMarq.className = 'modal-field';
+      divMarq.id = 'field-marq';
+      divMarq.style.display = 'none';
+      var lblMarq = document.createElement('label');
+      lblMarq.textContent = 'MODELO del catálogo (MARQUESJSON)';
+      divMarq.appendChild(lblMarq);
+      var chips = document.createElement('div');
+      chips.className = 'marq-chips';
+      chips.id = 'marq-chips';
+      divMarq.appendChild(chips);
+      var mini = document.createElement('div');
+      mini.className = 'marq-mini';
+      mini.innerHTML = '<div class="mini-pantalla" id="marq-mini-pantalla"></div>' +
+        '<div class="mini-etiqueta" id="marq-mini-etiqueta"></div>';
+      divMarq.appendChild(mini);
+      body.appendChild(divMarq);
 
       var actions = document.createElement('div');
       actions.className = 'modal-actions';
@@ -270,7 +289,7 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       save.type = 'button';
       save.className = 'btn btn-primary';
       save.id = 'modal-post-save';
-      save.textContent = 'Guardar';
+      save.textContent = 'Actualizar';
       save.addEventListener('click', function () { AdminPost.guardarDesdeModal(); });
       actions.appendChild(save);
       body.appendChild(actions);
@@ -278,6 +297,9 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
       $modal.appendChild(caja);
       document.body.appendChild($modal);
 
+      $modal.querySelector('#f-contenido').addEventListener('input', function () {
+        if (tipoSeleccionado === 'Marquesina') AdminPost.pintarMini();
+      });
       $modal.addEventListener('click', function (e) {
         if (e.target === $modal) AdminPost.cerrarModal();
       });
@@ -294,17 +316,107 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
         if (cards[i].getAttribute('data-tipo') === t) cards[i].classList.add('selected');
         else cards[i].classList.remove('selected');
       }
-      $modal.querySelector('#field-texto').style.display = t === 'Marquesina' ? '' : 'none';
-      $modal.querySelector('#field-url').style.display = t !== 'Marquesina' ? '' : 'none';
+      var campoCont = $modal.querySelector('#field-contenido');
+      campoCont.querySelector('label').textContent = t === 'Marquesina'
+        ? 'CONTENIDO — Texto de la marquesina'
+        : 'CONTENIDO — URL de Drive';
+      campoCont.querySelector('input').placeholder = t === 'Marquesina'
+        ? 'Texto que se mostrará en los TVs'
+        : 'https://drive.google.com/file/d/...';
+      $modal.querySelector('#field-marq').style.display = t === 'Marquesina' ? '' : 'none';
       $modal.querySelector('#field-cint').style.display = t !== 'Marquesina' ? '' : 'none';
+      this.pintarMini();
+    },
+
+    // ── CHIPS del catálogo (color normal; la miniatura muestra el
+    //    modelo) + MINIATURA con el texto y el idMarquesina elegido
+    marqSeleccionado: '',
+    pintarChips: function () {
+      var chips = $modal.querySelector('#marq-chips');
+      chips.innerHTML = '';
+      var catalogo = (window.BannerAdmin.estado.marquesinas || []);
+      var self = this;
+      if (!catalogo.length) {
+        var vacio = document.createElement('span');
+        vacio.className = 'marq-vacio';
+        vacio.textContent = 'El catálogo MARQUESJSON de Setup está vacío';
+        chips.appendChild(vacio);
+        return;
+      }
+      catalogo.forEach(function (m) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'marq-chip' + (m.nombre === self.marqSeleccionado ? ' selected' : '');
+        b.textContent = m.nombre;
+        b.addEventListener('click', function () {
+          self.marqSeleccionado = m.nombre;
+          self.pintarChips();
+          self.pintarMini();
+        });
+        chips.appendChild(b);
+      });
+    },
+    disenoSeleccionado: function () {
+      var catalogo = (window.BannerAdmin.estado.marquesinas || []);
+      for (var i = 0; i < catalogo.length; i++) {
+        if (catalogo[i].nombre === this.marqSeleccionado) return catalogo[i].diseno;
+      }
+      return null;
+    },
+    pintarMini: function () {
+      var pantalla = $modal.querySelector('#marq-mini-pantalla');
+      var etiqueta = $modal.querySelector('#marq-mini-etiqueta');
+      if (!pantalla) return;
+      var d = this.disenoSeleccionado();
+      var texto = ($modal.querySelector('#f-contenido') || { value: '' }).value.trim();
+      pantalla.innerHTML = '';
+      var linea = document.createElement('div');
+      linea.className = 'mini-linea';
+      linea.textContent = texto || 'Texto de la marquesina';
+      if (d) {
+        if (d.colorFondo) pantalla.style.background = d.colorFondo;
+        if (d.colorFuente) linea.style.color = d.colorFuente;
+        if (d.tipografia) linea.style.fontFamily = "'" + d.tipografia + "', sans-serif";
+        if (d.peso) linea.style.fontWeight = String(d.peso);
+        var px = parseFloat(d.tamano) || 237;
+        linea.style.fontSize = Math.max(10, Math.min(16, px / 30)) + 'px';
+      } else {
+        pantalla.style.background = '#000';
+        linea.style.color = '#fff';
+        linea.style.fontSize = '12px';
+      }
+      pantalla.appendChild(linea);
+      etiqueta.textContent = this.marqSeleccionado ? 'Modelo: ' + this.marqSeleccionado : 'Modelo: por defecto';
+    },
+
+    // ── Duración EXACTA de la marquesina: el texto se pinta oculto con
+    //    el CSS del diseño y se mide su ancho real (aprobado por el dueño)
+    medirMarquesina: function (texto, diseno, velocidad) {
+      var medidor = document.getElementById('medidor-marquesina');
+      if (!medidor) {
+        medidor = document.createElement('div');
+        medidor.id = 'medidor-marquesina';
+        medidor.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0';
+        document.body.appendChild(medidor);
+      }
+      if (diseno && diseno.tipografia) medidor.style.fontFamily = "'" + diseno.tipografia + "', sans-serif";
+      else medidor.style.fontFamily = 'system-ui, sans-serif';
+      medidor.style.fontWeight = (diseno && diseno.peso) ? String(diseno.peso) : '700';
+      medidor.style.fontSize = (diseno && diseno.tamano) ? diseno.tamano : '237px';
+      medidor.textContent = texto;
+      var ancho = medidor.offsetWidth || (texto.length * ((window.BannerConstantes && window.BannerConstantes.player.marqAnchoChar) || 132));
+      var vel = velocidad || ((window.BannerConstantes && window.BannerConstantes.player.velDefecto) || 100);
+      return Math.max(10, Math.round(ancho / vel));
     },
 
     abrirModalPost: function (post) {
       postEditando = post || null;
       $modal.querySelector('#modal-post-title').textContent = post ? 'Editar Post' : 'Nuevo Post';
       $modal.querySelector('#f-nombre').value = post ? (post.nombre || '') : '';
-      $modal.querySelector('#f-texto').value = post ? (post.texto || '') : '';
-      $modal.querySelector('#f-url').value = post ? (post.urlarchivo || '') : '';
+      $modal.querySelector('#f-contenido').value = post ? (post.contenido || '') : '';
+      this.marqSeleccionado = post ? (post.idmarquesina || '') : '';
+      this.pintarChips();
+      this.pintarMini();
       $modal.querySelector('#f-vel').value = post ? (post.velocidadmax || 100) : 100;
       $modal.querySelector('#f-cint').value = post ? (post.cintillo || '') : '';
       this.setTipoModal(post ? post.tipo : 'Imagen');
@@ -331,17 +443,16 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
     guardarDesdeModal: function () {
       var tipo = tipoSeleccionado;
       var nombre = $modal.querySelector('#f-nombre').value.trim();
-      var texto = $modal.querySelector('#f-texto').value.trim();
-      var urlarchivo = $modal.querySelector('#f-url').value.trim();
+      var contenido = $modal.querySelector('#f-contenido').value.trim();
       var velocidad = Number($modal.querySelector('#f-vel').value) || 100;
       var cintillo = $modal.querySelector('#f-cint').value.trim();
 
       if (!nombre) { alert('Escribe el NOMBRE de la pieza.'); return; }
-      if (tipo === 'Marquesina' && !texto) {
-        alert('El TEXTO es obligatorio para tipo Marquesina.');
+      if (tipo === 'Marquesina' && !contenido) {
+        alert('El CONTENIDO es obligatorio para tipo Marquesina.');
         return;
       }
-      var idDrive = this.extraerIdDrive(urlarchivo);
+      var idDrive = this.extraerIdDrive(contenido);
       if (tipo !== 'Marquesina' && !idDrive) {
         alert('La URL de Drive no es válida.');
         return;
@@ -349,8 +460,8 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
 
       var duracion;
       if (tipo === 'Video') duracion = 0;   // llega de los metadatos abajo
-      else if (tipo === 'Marquesina') duracion = Math.max(10, Math.round((texto.length * 132) / (velocidad || 100)));
-      else duracion = window.BannerAdmin.constantes.IMAGEN_SEG;
+      else if (tipo === 'Marquesina') duracion = this.medirMarquesina(contenido, this.disenoSeleccionado(), velocidad);
+      else duracion = (window.BannerConstantes && window.BannerConstantes.admin.imagenSeg) || 10;
 
       var self = this;
       var enviar = function (durFinal) {
@@ -359,8 +470,8 @@ DEPENDENCIAS:    Admin_CSS.html (estilos), Admin_Script.html o admin.html (windo
           idpartner: (window.BannerAdmin.estado.partner || {}).id || '',
           nombre: nombre,
           tipo: tipo,
-          texto: texto,
-          urlarchivo: urlarchivo,
+          contenido: contenido,
+          idmarquesina: tipo === 'Marquesina' ? (this.marqSeleccionado || '') : '',
           velocidadmax: velocidad,
           duracion: durFinal || duracion,
           cintillo: cintillo,

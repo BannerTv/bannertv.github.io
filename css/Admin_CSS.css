@@ -4,7 +4,7 @@ ARCHIVO:         Admin_CSS.html
 ESPEJO GITHUB:   github/css/Admin_CSS.css (subir a GitHub Pages; editar en GAS y pegar el contenido)
 PROYECTO:        INGeniusCloud | BannerTv
 RESPONSABILIDAD: Estilos completos del panel admin (pantalla única: galería + pizarra + modal), según el modelo v12 del dueño.
-VERSIÓN:         1.1
+VERSIÓN:         1.2
 DEPENDENCIAS:    ninguno
 ════════════════════════════════════════════════════════════════════*/
 
@@ -57,7 +57,7 @@ DEPENDENCIAS:    ninguno
     height: var(--header-h);
     background: var(--bg-card); border-bottom: 1px solid var(--border);
     padding: 0 16px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   }
   .app-header h1 { font-size: 15px; font-weight: 700; color: var(--text-main); }
@@ -72,8 +72,12 @@ DEPENDENCIAS:    ninguno
 
   .layout {
     flex: 1;
-    display: flex; gap: 12px; padding: 12px;
+    display: flex; flex-direction: column; gap: 12px; padding: 12px;
     max-width: 1600px; width: 100%; margin: 0 auto;
+    align-items: stretch;
+  }
+  .layout-fila {
+    display: flex; gap: 12px;
     align-items: stretch;
   }
 
@@ -692,17 +696,11 @@ DEPENDENCIAS:    ninguno
   flex-direction: column;
   gap: 2px;
 }
-.head-tv .tv-dot {
-  width: 9px; height: 9px; border-radius: 50%;
-  background: #94a3b8; flex-shrink: 0;
+.head-tv .tv-icono {
+  display: inline-flex;
+  align-items: center;
 }
-.head-tv .tv-dot.online {
-  background: #16a34a;
-  box-shadow: 0 0 4px rgba(22, 163, 74, 0.5);
-}
-.head-tv .tv-estado {
-  font-size: 9px; color: var(--text-4); line-height: 1;
-}
+.head-tv .tv-icono svg { display: block; }
 .tv-acciones {
   display: flex; gap: 2px; margin-top: 2px;
 }
@@ -722,12 +720,18 @@ DEPENDENCIAS:    ninguno
   border-radius: var(--r-md);
   color: var(--text-4);
 }
-.head-tv.slot-libre .btn-asignar {
-  background: var(--accent); color: #fff;
-  border: none; border-radius: var(--r-sm);
-  padding: 4px 8px; font-size: 10px; font-weight: 700;
+.head-tv.slot-libre .btn-registrar {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--r-md); color: var(--text-2);
+  padding: 3px 8px 3px 6px; font-size: 11px; font-weight: 700;
   cursor: pointer; font-family: inherit;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+  transition: box-shadow .18s, border-color .15s, color .15s;
 }
+.head-tv.slot-libre .btn-registrar:hover {
+  border-color: var(--accent); color: var(--accent);
+}
+.head-tv.slot-libre .btn-registrar .plus { color: var(--accent); font-size: 12px; margin-right: 2px; }
 .tv-cell.sin-asignar {
   background: transparent;
   border-style: dotted;
@@ -763,4 +767,135 @@ DEPENDENCIAS:    ninguno
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+/* ── SECCIÓN MENSAJE DE URGENCIA (P5): primer cajón a todo lo ancho ── */
+.urgencia {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+}
+.urgencia-cab {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+}
+.urgencia-cab h2 {
+  font-size: var(--title-size); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--text-2);
+  margin-right: auto;
+}
+.urgencia-icono { display: inline-flex; }
+.urgencia-cuerpo { padding: 12px 14px; }
+.urgencia-cuerpo textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  font-family: inherit; font-size: 13px;
+  background: var(--bg-card); color: var(--text-main);
+  resize: vertical;
+}
+.urgencia-cuerpo textarea:focus {
+  outline: 2px solid var(--cta); outline-offset: -1px;
+}
+.urgencia-cuerpo textarea:disabled { background: var(--bg-board); color: var(--text-3); }
+.urgencia-nota {
+  font-size: 11px; color: var(--text-3);
+  margin-top: 6px;
+}
+.urgencia-fila {
+  display: flex; gap: 14px; margin-top: 10px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.urgencia-pos { display: flex; gap: 6px; }
+.pos-btn {
+  padding: 6px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-card); color: var(--text-2);
+  font-size: 11px; font-weight: 700; cursor: pointer;
+  font-family: inherit; transition: all .15s;
+}
+.pos-btn:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-main); }
+.pos-btn.selected {
+  border-color: var(--cta);
+  background: #eef2ff;
+  color: var(--cta-dark);
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
+}
+.pos-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.urgencia-mini { margin-left: auto; }
+.mini-pantalla {
+  position: relative;
+  width: 160px; height: 90px;
+  background: #0b1220;
+  border-radius: 6px;
+  border: 2px solid var(--border-strong);
+  overflow: hidden;
+}
+.mini-aviso {
+  position: absolute; left: 0; right: 0;
+  background: #b91c1c; color: #fff;
+  font-size: 9px; font-weight: 700;
+  padding: 3px 6px; text-align: center;
+  line-height: 1.3;
+}
+.mini-pantalla.pos-header .mini-aviso { top: 3px; }
+.mini-pantalla.pos-mitad_pantalla .mini-aviso { top: 50%; transform: translateY(-50%); }
+.mini-pantalla.pos-footer .mini-aviso { bottom: 3px; }
+.mini-etiqueta {
+  font-size: 10px; color: var(--text-3);
+  text-align: center; margin-top: 4px;
+}
+
+/* ── CAJA PROGRAMACIÓN: header propio con Deshacer/Guardar + badge ── */
+.board-title-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+.board-title-bar h2 {
+  font-size: var(--title-size); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--text-2);
+}
+.board-acciones {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+}
+.board-botones { display: flex; gap: 8px; }
+
+/* ── MARQUESINA · chips del catálogo y miniatura del modelo ── */
+.marq-chips {
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.marq-chip {
+  padding: 5px 10px;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card); color: var(--text-2);
+  font-size: 11px; font-weight: 600; cursor: pointer;
+  font-family: inherit; transition: all .15s;
+}
+.marq-chip:hover { border-color: var(--border-strong); color: var(--text-main); }
+.marq-chip.selected {
+  border-color: var(--cta);
+  background: #eef2ff;
+  color: var(--cta-dark);
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
+}
+.marq-vacio { font-size: 11px; color: var(--text-4); }
+.marq-mini { margin-top: 8px; }
+.marq-mini .mini-pantalla { width: 100%; height: 74px; }
+.marq-mini .mini-pantalla.pos-header { top: 0; }
+.mini-linea {
+  width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: center;
+  padding: 6px 8px;
 }

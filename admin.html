@@ -2,12 +2,11 @@
 ═════════════════════════════════════════════════════════════════════
 ARCHIVO:         admin.html
 PROYECTO:        INGeniusCloud | BannerTv
-RESPONSABILIDAD: Entrada de la app admin en GitHub Pages (producción): pantalla única con galería de Post y tablero de Pizarra; gestión de la flota de TVs (registro con límite, renombrar, quitar) y sus escrituras viajan por POST de acciones al /exec. ?app=Admin lleva aquí. El gemelo GAS es Admin_Script.html.
-VERSIÓN:         1.1
-DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Script.js, la URL /exec (pegada abajo)
+RESPONSABILIDAD: Entrada de la app admin en GitHub Pages (producción): header centrado con solo el título, sección Mensaje de urgencia a todo lo ancho (texto, posición con miniatura, botón Encender/Apagar con centinela de 60 s), caja Programación con su propio header (Deshacer/Guardar + badge) y tablero de cantidadTv columnas; todo cambio queda pendiente hasta Guardar cambios y viaja EN LOTE por POST al /exec. ?app=Admin lleva aquí. El gemelo GAS es Admin_Script.html.
+VERSIÓN:         1.2
+DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Post_Script.js, js/Admin_Pizarra_Script.js, la URL /exec (pegada abajo)
 ═════════════════════════════════════════════════════════════════════
 -->
-<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -16,19 +15,37 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
   <link rel="stylesheet" href="css/Admin_CSS.css">
 </head>
 <body>
-<div class="app">
-  <header class="app-header">
-    <h1>Pizarra publicitaria <span class="cliente" id="header-cliente"></span></h1>
-    <div class="header-actions">
-      <button type="button" class="btn btn-secondary" id="btn-tv" title="Registrar un TV por su token">＋ TV</button>
-      <button type="button" class="btn btn-secondary" id="btn-deshacer" title="Volver al origen (última versión guardada)">Deshacer</button>
-      <button type="button" class="btn btn-secondary" id="btn-compact" disabled title="Eliminar filas vacías">Compactar</button>
-      <button type="button" class="btn btn-primary" id="btn-save" disabled>Guardar</button>
-      <span class="status-badge clean" id="status-badge">Guardado</span>
-    </div>
-  </header>
+<header class="app-header">
+  <h1>Pizarra publicitaria <span class="cliente" id="header-cliente"></span></h1>
+</header>
 
-  <div class="layout">
+<div class="layout">
+  <section class="urgencia">
+    <div class="urgencia-cab">
+      <span class="urgencia-icono" id="urgencia-icono"></span>
+      <h2>Mensaje de urgencia</h2>
+      <button type="button" class="btn btn-primary" id="btn-aviso" disabled>Encender aviso</button>
+    </div>
+    <div class="urgencia-cuerpo">
+      <textarea id="aviso-texto" rows="2" placeholder="Texto del mensaje de urgencia"></textarea>
+      <div class="urgencia-nota">La duración máxima es de 6 horas: al vencer, el aviso se apaga solo.</div>
+      <div class="urgencia-fila">
+        <div class="urgencia-pos" id="urgencia-pos">
+          <button type="button" class="pos-btn" data-pos="header">Arriba</button>
+          <button type="button" class="pos-btn" data-pos="mitad_pantalla">En el medio</button>
+          <button type="button" class="pos-btn" data-pos="footer">Abajo</button>
+        </div>
+        <div class="urgencia-mini">
+          <div class="mini-pantalla pos-header" id="mini-pantalla">
+            <div class="mini-aviso" id="mini-aviso">Mensaje de urgencia</div>
+          </div>
+          <div class="mini-etiqueta" id="mini-etiqueta">Posición: arriba</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="layout-fila">
     <aside class="galeria">
       <div class="galeria-head">
         <div class="galeria-head-text">
@@ -41,6 +58,16 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
     </aside>
 
     <div class="board">
+      <div class="board-title-bar">
+        <h2>Programación</h2>
+        <div class="board-acciones">
+          <div class="board-botones">
+            <button type="button" class="btn btn-secondary" id="btn-deshacer" title="Volver al origen (última versión guardada)">Deshacer cambios</button>
+            <button type="button" class="btn btn-primary" id="btn-save" disabled>Guardar cambios</button>
+          </div>
+          <span class="status-badge clean" id="status-badge">Guardado</span>
+        </div>
+      </div>
       <div class="board-scroll" id="board-scroll">
         <div class="board-head-row" id="board-head"></div>
         <div class="rows-wrap" id="rows"></div>
@@ -49,6 +76,10 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<script src="js/Constantes.js"></script>
+<script src="js/Iconos.js"></script>
+<script src="js/Admin_Post_Script.js"></script>
+<script src="js/Admin_Pizarra_Script.js"></script>
 
 <script>
   // PEGA AQUÍ tu URL /exec del modelo GAS (el admin envía sus acciones
@@ -56,16 +87,18 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
   // window.BANNERTV_DATA_URL = 'https://script.google.com/macros/s/XXXX/exec';
   window.BANNERTV_DATA_URL = 'https://script.google.com/macros/s/AKfycbyMmYeF1dr1aIFYpOiUEYiGQKJMgL2Sn0kQF4IewybmVZRDm-mx0NMYxNVi-nTnw97d/exec';
 </script>
-<script src="js/Admin_Post_Script.js"></script>
-<script src="js/Admin_Pizarra_Script.js"></script>
 <script>
-  // ── ORQUESTACIÓN DEL PANEL (idéntica en el gemelo GAS): estado,
-  //    capa de datos por acción (google.script.run en GAS, POST en
-  //    GitHub), botones del header y registro de TV desde el admin.
+  // ── ORQUESTACIÓN DEL PANEL (idéntica en el gemelo GitHub admin.html):
+  //    estado con pendientes (flota nueva, renombres, eliminados),
+  //    urgencia con centinela de 60 s, botones dentro de la caja
+  //    Programación y GUARDAR CAMBIOS como única escritura de tablas.
   window.BannerAdmin = {
-    estado: { tvs: [], flota: null, posts: [], filas: [], dirty: false, partner: null },
+    estado: {
+      tvs: [], flota: null, renombrados: [], eliminados: [], marquesinas: [],
+      posts: [], filas: [], dirty: false, partner: null
+    },
     drag: { actual: null },
-    constantes: { IMAGEN_SEG: 10 },
+    constantes: { IMAGEN_SEG: (window.BannerConstantes && window.BannerConstantes.admin.imagenSeg) || 10 },
 
     llamar: function (accion, datos, ok, fallo) {
       if (window.google && google.script && google.script.run) {
@@ -85,8 +118,11 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
         if (datos && datos.status === 'ok') {
           self.estado.partner = datos.partner;
           self.estado.tvs = datos.tvs || [];
-          self.estado.flota = datos.flota || { limite: 0, registrados: (datos.tvs || []).length };
+          self.estado.flota = datos.flota || { limite: (datos.tvs || []).length, registrados: (datos.tvs || []).length };
+          self.estado.marquesinas = datos.marquesinas || [];
           self.estado.posts = datos.posts || [];
+          self.estado.renombrados = [];
+          self.estado.eliminados = [];
           var filas = (datos.pizarra && datos.pizarra.pizarra && datos.pizarra.pizarra.ciclo)
             ? datos.pizarra.pizarra.ciclo : [];
           self.estado.filas = filas.map(function (paso) {
@@ -120,13 +156,9 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
     updateBotones: function () {
       var $badge = document.getElementById('status-badge');
       var vacia = this.hayFilaVacia();
-      var columnaLibre = window.AdminPizarra.hayColumnaSinAsignar();
-      var btnCompact = document.getElementById('btn-compact');
       var btnSave = document.getElementById('btn-save');
-      if (btnCompact) btnCompact.disabled = !vacia && !columnaLibre;
-      if (btnSave) btnSave.disabled = vacia || columnaLibre || !this.estado.dirty;
-      if (columnaLibre) { $badge.textContent = '● Columna sin asignar'; $badge.className = 'status-badge empty'; }
-      else if (vacia) { $badge.textContent = '● Fila vacía'; $badge.className = 'status-badge empty'; }
+      if (btnSave) btnSave.disabled = vacia || !this.estado.dirty;
+      if (vacia) { $badge.textContent = '● Fila vacía'; $badge.className = 'status-badge empty'; }
       else if (this.estado.dirty) { $badge.textContent = '● Sin guardar'; $badge.className = 'status-badge dirty'; }
       else { $badge.textContent = 'Guardado'; $badge.className = 'status-badge clean'; }
     },
@@ -162,24 +194,25 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
       this._toastTimer = setTimeout(function () { $toast.classList.remove('show'); }, 2400);
     },
 
-    // ── REGISTRO DEL TV desde el admin: el TV muestra su token en
-    //    pantalla (solo lectura); el técnico lo escribe aquí con el
-    //    NOMBRE. La flota está LIMITADA por cantidadTv (el backend
-    //    rechaza si está completa). La escritura viaja por acción.
+    // ── REGISTRO DEL TV: asigna la columna SOLO EN PANTALLA (pendiente
+    //    con su token); nada toca la tabla hasta Guardar cambios (P6).
+    //    El botón del modal dice «Asignar»: Guardar queda reservado.
     registrarTV: function () {
+      var self = this;
+      var flota = this.estado.flota || { limite: this.estado.tvs.length };
+      var limite = flota.limite || this.estado.tvs.length;
+      if (this.estado.tvs.length >= limite) {
+        alert('Flota completa: ' + this.estado.tvs.length + ' de ' + limite + ' TVs. Quita uno antes de registrar otro.');
+        return;
+      }
       var overlay = document.createElement('div');
       overlay.className = 'modal-overlay show';
       var caja = document.createElement('div');
       caja.className = 'modal';
-      caja.innerHTML = '<div class="modal-head"><h3 id="tv-modal-title">Registrar TV</h3></div>';
+      caja.innerHTML = '<div class="modal-head"><h3>Registrar TV</h3></div>';
       var body = document.createElement('div');
       body.className = 'modal-body';
-      body.innerHTML = '<p style="font-size:12px;color:#64748b;margin:0 0 12px">Escribe el TOKEN que muestra el TV en su pantalla y el NOMBRE con el que se verá en la programación.</p>';
-      var flota = this.estado.flota || { limite: 0, registrados: this.estado.tvs.length };
-      var infoFlota = document.createElement('p');
-      infoFlota.style.cssText = 'font-size:12px;font-weight:700;color:#0f172a;margin:0 0 12px';
-      infoFlota.textContent = 'Flota: ' + this.estado.tvs.length + ' de ' + (flota.limite || this.estado.tvs.length) + ' TVs';
-      body.appendChild(infoFlota);
+      body.innerHTML = '<p style="font-size:12px;color:#64748b;margin:0 0 12px">Escribe el TOKEN que muestra el TV en su pantalla y el NOMBRE con el que se verá en la programación. El registro se aplica al Guardar cambios.</p>';
       var cajaTok = document.createElement('div');
       cajaTok.className = 'modal-field';
       cajaTok.innerHTML = '<label>TOKEN que muestra el TV</label>';
@@ -210,25 +243,23 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-primary';
-      btn.textContent = 'Registrar';
+      btn.textContent = 'Asignar';
       btn.addEventListener('click', function () {
         var tok = inputTok.value.trim();
         var nom = inputNom.value.trim();
         if (!tok) { error.textContent = 'Escribe el TOKEN que muestra el TV.'; return; }
         if (!nom) { error.textContent = 'Escribe el NOMBRE del TV.'; return; }
-        btn.disabled = true;
-        window.BannerAdmin.llamar('registrarTV', { nombre: nom, token: tok }, function (resp) {
-          overlay.parentNode.removeChild(overlay);
-          if (resp && resp.status === 'ok') {
-            window.BannerAdmin.toast(resp.message || 'TV registrado');
-            window.BannerAdmin.cargar();
-          } else {
-            window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
-          }
-        }, function () {
-          btn.disabled = false;
-          error.textContent = 'Sin conexión con el backend.';
+        self.estado.tvs.push({
+          id: 'pend-' + Date.now() + '-' + self.estado.tvs.length,
+          nombre: nom,
+          token: tok,
+          pendiente: true,
+          enLinea: false
         });
+        overlay.parentNode.removeChild(overlay);
+        self.marcarDirty();
+        self.render();
+        self.toast('TV asignado a la columna (se aplica al Guardar cambios)');
       });
       acciones.appendChild(btn);
       body.appendChild(acciones);
@@ -237,7 +268,8 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
       document.body.appendChild(overlay);
     },
 
-    // ── RENOMBRAR un TV registrado (icono editar de su columna)
+    // ── RENOMBRAR un TV: cambio SOLO EN PANTALLA (pendiente hasta
+    //    Guardar); el botón del modal dice «Actualizar».
     editarTV: function (tv) {
       var overlay = document.createElement('div');
       overlay.className = 'modal-overlay show';
@@ -269,24 +301,17 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-primary';
-      btn.textContent = 'Guardar';
+      btn.textContent = 'Actualizar';
       btn.addEventListener('click', function () {
         var nom = inputNom.value.trim();
         if (!nom) { error.textContent = 'Escribe el NOMBRE del TV.'; return; }
-        btn.disabled = true;
-        window.BannerAdmin.llamar('editarTV', { idtv: tv.id, nombre: nom }, function (resp) {
-          overlay.parentNode.removeChild(overlay);
-          if (resp && resp.status === 'ok') {
-            window.BannerAdmin.toast(resp.message || 'TV renombrado');
-            window.BannerAdmin.cargar();
-          } else {
-            btn.disabled = false;
-            error.textContent = (resp && resp.message) || 'desconocido';
-          }
-        }, function () {
-          btn.disabled = false;
-          error.textContent = 'Sin conexión con el backend.';
-        });
+        if (!tv.pendiente) {
+          window.BannerAdmin.estado.renombrados.push({ idtv: tv.id, nombre: nom });
+        }
+        tv.nombre = nom;
+        overlay.parentNode.removeChild(overlay);
+        window.BannerAdmin.marcarDirty();
+        window.BannerAdmin.render();
       });
       acciones.appendChild(btn);
       body.appendChild(acciones);
@@ -295,10 +320,10 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
       document.body.appendChild(overlay);
     },
 
-    // ── QUITAR un TV: el backend elimina físicamente su fila y quita su
-    //    programación del ciclo en la MISMA acción (decisión del dueño:
-    //    corre por cuenta del cliente). Pide confirmación con alerta.
-    //    La columna queda en pantalla como «Sin asignar» hasta compactar.
+    // ── QUITAR un TV: confirmación con alerta (se perderá su
+    //    programación) y compactación automática en pantalla; el TV
+    //    pendiente desaparece, el registrado entra a la lista de
+    //    eliminados y se borra FÍSICAMENTE al Guardar cambios (P6).
     quitarTV: function (tv) {
       var piezas = 0;
       window.BannerAdmin.estado.filas.forEach(function (fila) {
@@ -307,31 +332,127 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
         });
       });
       var mensaje = piezas > 0
-        ? 'Se eliminará el TV «' + tv.nombre + '» de la tabla y sus ' + piezas + ' pieza(s) del ciclo de la Pizarra. Esta acción no se puede deshacer. ¿Continuar?'
-        : 'Se eliminará el TV «' + tv.nombre + '» de la tabla. Esta acción no se puede deshacer. ¿Continuar?';
+        ? 'Se quitará el TV «' + tv.nombre + '» y se perderá su programación (' + piezas + ' pieza(s) del ciclo). El cambio se aplicará al Guardar cambios. ¿Continuar?'
+        : 'Se quitará el TV «' + tv.nombre + '» de la columna. El cambio se aplicará al Guardar cambios. ¿Continuar?';
       if (!confirm(mensaje)) return;
-      window.BannerAdmin.llamar('quitarTV', { idtv: tv.id }, function (resp) {
-        if (resp && resp.status === 'ok') {
-          window.BannerAdmin.toast(resp.message || 'TV eliminado');
-          var tvs = window.BannerAdmin.estado.tvs;
-          for (var i = 0; i < tvs.length; i++) {
-            if (tvs[i] && tvs[i].id === tv.id) { tvs[i] = { sinAsignar: true }; break; }
+      if (!tv.pendiente) {
+        window.BannerAdmin.estado.eliminados.push(tv.id);
+      }
+      var i = window.BannerAdmin.estado.tvs.indexOf(tv);
+      if (i >= 0) window.BannerAdmin.estado.tvs.splice(i, 1);
+      window.BannerAdmin.estado.filas = window.BannerAdmin.estado.filas.map(function (fila) {
+        return fila.map(function (card) {
+          return { tvs: card.tvs.filter(function (t) { return t !== tv.id; }), ref: card.ref };
+        }).filter(function (card) { return card.tvs.length > 0; });
+      }).filter(function (fila) { return fila.length > 0; });
+      window.BannerAdmin.marcarDirty();
+      window.BannerAdmin.render();
+      window.BannerAdmin.toast('TV quitado (se aplica al Guardar cambios)');
+    },
+
+    // ── MENSAJE DE URGENCIA (04 Pizarra.gs · CacheService): texto +
+    //    posición con miniatura, botón Encender/Apagar y CENTINELA que
+    //    consulta cada 60 s (si el TTL de 6 horas lo apaga con el panel
+    //    abierto, el panel vuelve al inicio solo).
+    urgencia: {
+      estado: { vivo: false, texto: '', posicion: 'header' },
+      iniciar: function () {
+        var u = this;
+        var campo = document.getElementById('aviso-texto');
+        campo.addEventListener('input', function () {
+          u.estado.texto = campo.value;
+          u.pintar();
+        });
+        [].forEach.call(document.querySelectorAll('#urgencia-pos .pos-btn'), function (b) {
+          b.addEventListener('click', function () {
+            if (u.estado.vivo) return;
+            u.estado.posicion = b.getAttribute('data-pos');
+            u.pintar();
+          });
+        });
+        document.getElementById('btn-aviso').addEventListener('click', function () { u.encenderApagar(); });
+        document.getElementById('urgencia-icono').innerHTML = window.BannerIconos.tvApagado();
+        u.consultar();
+        setInterval(function () { u.consultar(); }, (window.BannerConstantes && window.BannerConstantes.admin.pollAvisoMs) || 60000);
+      },
+      consultar: function () {
+        var u = this;
+        window.BannerAdmin.llamar('consultarAviso', {}, function (resp) {
+          if (resp && resp.status === 'ok') {
+            var estabaVivo = u.estado.vivo;
+            u.estado.vivo = !!resp.vivo;
+            u.estado.texto = resp.texto || '';
+            u.estado.posicion = resp.posicion || 'header';
+            var campo = document.getElementById('aviso-texto');
+            if (u.estado.vivo) campo.value = u.estado.texto;
+            else if (estabaVivo) campo.value = '';
+            u.pintar();
           }
-          var filas = window.BannerAdmin.estado.filas;
-          for (var f = 0; f < filas.length; f++) {
-            filas[f] = filas[f].map(function (card) {
-              return { tvs: card.tvs.filter(function (t) { return t !== tv.id; }), ref: card.ref };
-            }).filter(function (card) { return card.tvs.length > 0; });
-          }
-          window.BannerAdmin.estado.filas = filas.filter(function (fl) { return fl.length > 0; });
-          window.BannerAdmin.estado.dirty = false;
-          window.BannerAdmin.render();
+        }, function () {});
+      },
+      pintar: function () {
+        var u = this;
+        var campo = document.getElementById('aviso-texto');
+        var btn = document.getElementById('btn-aviso');
+        var icono = document.getElementById('urgencia-icono');
+        icono.innerHTML = u.estado.vivo ? window.BannerIconos.tvEncendido() : window.BannerIconos.tvApagado();
+        campo.disabled = u.estado.vivo;
+        var hayTexto = campo.value.trim().length > 0;
+        if (u.estado.vivo) {
+          btn.textContent = 'Apagar aviso';
+          btn.disabled = false;
         } else {
-          window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
+          btn.textContent = 'Encender aviso';
+          btn.disabled = !hayTexto;
         }
-      }, function () {
-        window.BannerAdmin.toast('Sin conexión con el backend.');
-      });
+        [].forEach.call(document.querySelectorAll('#urgencia-pos .pos-btn'), function (b) {
+          b.classList.toggle('selected', b.getAttribute('data-pos') === u.estado.posicion);
+          b.disabled = u.estado.vivo;
+        });
+        var mini = document.getElementById('mini-pantalla');
+        var miniAviso = document.getElementById('mini-aviso');
+        miniAviso.textContent = campo.value.trim() || 'Mensaje de urgencia';
+        var etiquetas = (window.BannerConstantes && window.BannerConstantes.urgencia.etiquetasPos) || {};
+        [].forEach.call(['header', 'mitad_pantalla', 'footer'], function (pos) {
+          mini.classList.remove('pos-' + pos);
+        });
+        mini.classList.add('pos-' + u.estado.posicion);
+        document.getElementById('mini-etiqueta').textContent =
+          'Posición: ' + (etiquetas[u.estado.posicion] || u.estado.posicion);
+      },
+      encenderApagar: function () {
+        var u = this;
+        if (u.estado.vivo) {
+          window.BannerAdmin.llamar('apagarAviso', {}, function (resp) {
+            if (resp && resp.status === 'ok') {
+              window.BannerAdmin.toast(resp.message || 'Aviso apagado');
+              u.estado.vivo = false;
+              u.estado.texto = '';
+              u.estado.posicion = 'header';
+              document.getElementById('aviso-texto').value = '';
+              u.pintar();
+            } else {
+              window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
+            }
+          }, function () { window.BannerAdmin.toast('Sin conexión con el backend.'); });
+          return;
+        }
+        var texto = document.getElementById('aviso-texto').value.trim();
+        if (!texto) {
+          window.BannerAdmin.toast('Escribe el texto del aviso.');
+          return;
+        }
+        window.BannerAdmin.llamar('encenderAviso', { texto: texto, posicion: u.estado.posicion }, function (resp) {
+          if (resp && resp.status === 'ok') {
+            window.BannerAdmin.toast(resp.message || 'Aviso encendido');
+            u.estado.vivo = true;
+            u.estado.texto = texto;
+            u.pintar();
+          } else {
+            window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
+          }
+        }, function () { window.BannerAdmin.toast('Sin conexión con el backend.'); });
+      }
     },
 
     init: function () {
@@ -340,20 +461,15 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Admin_Post_Script.js, js/Admin_Pizarra_Sc
         window.AdminPost.abrirModalPost(null);
       });
       document.getElementById('btn-deshacer').addEventListener('click', function () {
-        if (self.estado.dirty && !confirm('¿Deshacer los cambios y volver al origen?')) return;
+        if (self.estado.dirty && !confirm('¿Deshacer los cambios y volver al origen? Nada se ha guardado.')) return;
         self.cargar();
-      });
-      document.getElementById('btn-compact').addEventListener('click', function () {
-        window.AdminPizarra.compactar();
       });
       document.getElementById('btn-save').addEventListener('click', function () {
         window.AdminPizarra.guardarPizarra();
       });
-      document.getElementById('btn-tv').addEventListener('click', function () {
-        self.registrarTV();
-      });
       window.AdminPost.init(document.getElementById('galeria-list'));
       window.AdminPizarra.init(document.getElementById('board-head'), document.getElementById('rows'));
+      this.urgencia.iniciar();
       this.cargar();
     }
   };
