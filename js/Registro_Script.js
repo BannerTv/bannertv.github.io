@@ -3,8 +3,8 @@
 ARCHIVO:         Registro_Script.html
 ESPEJO GITHUB:   github/js/Registro_Script.js (subir a GitHub Pages; editar en GAS y pegar el contenido)
 PROYECTO:        INGeniusCloud | BannerTv
-RESPONSABILIDAD: Pantalla del TV sin registrar: SOLO LECTURA — muestra el token grande con el COLOR OFICIAL de la BD, la hora viva con segundos y el nombre de la app; botón «Crear acceso directo» (instalación PWA) cuando el navegador lo ofrece y pista de pantalla completa al primer toque. El registro lo hace el técnico desde el admin con ese token. El refresco de 60 s del Core detecta el registro y monta la programación.
-VERSIÓN:         1.2
+RESPONSABILIDAD: Pantalla del TV sin registrar: SOLO LECTURA — muestra el ICONO de BannerTv (GitHub) o el nombre de la app (modelo GAS), el token grande con el COLOR OFICIAL de la BD, la hora viva con segundos; botón «Crear acceso directo» (instalación PWA) cuando el navegador lo ofrece y pista de pantalla completa al primer toque. El registro lo hace el técnico desde el admin con ese token. El refresco de 60 s del Core detecta el registro y monta la programación.
+VERSIÓN:         1.3
 DEPENDENCIAS:    Core_CSS.html (estilos del registro), index.html (Pages: define window.BANNERTV_DATA_URL y carga este espejo), backend resolverPorToken() por JSONP
 ════════════════════════════════════════════════════════════════════*/
 
@@ -61,10 +61,22 @@ DEPENDENCIAS:    Core_CSS.html (estilos del registro), index.html (Pages: define
     var caja = document.createElement('div');
     caja.id = 'registro';
 
-    var app = document.createElement('div');
-    app.className = 'registro-app';
-    app.textContent = 'BannerTv';
-    caja.appendChild(app);
+    // ── IDENTIDAD: en GitHub Pages (producción) la marca es el ICONO
+    //    de BannerTv; en el modelo GAS de pruebas el icono no existe
+    //    como archivo servido y se muestra el nombre (orden del dueño:
+    //    el cambio aplica solo en el caso GitHub).
+    if (window.BANNERTV_DATA_URL) {
+      var icono = document.createElement('img');
+      icono.className = 'registro-icono';
+      icono.src = 'icon-512.png';
+      icono.alt = 'BannerTv';
+      caja.appendChild(icono);
+    } else {
+      var app = document.createElement('div');
+      app.className = 'registro-app';
+      app.textContent = 'BannerTv';
+      caja.appendChild(app);
+    }
 
     var reloj = document.createElement('div');
     reloj.className = 'registro-hora';

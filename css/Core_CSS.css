@@ -9,7 +9,7 @@ RESPONSABILIDAD: Estilos del reproductor: lienzo negro a pantalla
                  de texto grande (.texto-banda), cintillo inferior
                  (#cintillo), pantalla de registro del TV (.registro)
                  y badge de estado abajo a la derecha.
-VERSIÓN:         1.7
+VERSIÓN:         1.8
 DEPENDENCIAS:    Core_Script.html (usa #slide-container, .slide,
                  #pano-container, #pano-img, #status-badge)
 ════════════════════════════════════════════════════════════════════*/
@@ -162,6 +162,10 @@ html, body {
   font-weight: 700;
   color: #fff;
   letter-spacing: 0.4vh;
+}
+.registro-icono {
+  height: 20vh;
+  width: auto;
 }
 .registro-hora {
   font-size: 15vh;
