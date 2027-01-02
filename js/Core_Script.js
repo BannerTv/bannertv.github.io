@@ -21,14 +21,17 @@ RESPONSABILIDAD: CONTROL CENTRALIZADO del lado TV: en producción la
                  urgencia con posición (header/mitad/footer). La
                  marquesina aplica su DISEÑO del catálogo MARQUESJSON
                  (fondo, color de fuente, tipografía, peso y tamaño) y
-                 el énfasis *así* va en NEGRITA sin color. Refresco cada 60 s
+                 el énfasis *así* va en NEGRITA sin color. PANTALLA
+                 COMPLETA con detección automática (kiosco / PWA
+                 standalone / navegador normal) y entrada al primer
+                 gesto del usuario. Refresco cada 60 s
                  con ETag por hash (respuesta «sin_cambios» del
                  backend), agenda anclada a la medianoche ajustada por
                  la hora del SERVIDOR y respaldo offline en
                  localStorage con TTL de 7 días. WakeLock para no
                  dormir la pantalla. ES5 puro
                  (navegadores viejos de Smart TV).
-VERSIÓN:         1.9
+VERSIÓN:         2.0
 DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
                  window.BANNERTV_TV) o index.html (Pages: URL raíz sin
                  terminación + window.BANNERTV_DATA_URL),
@@ -69,6 +72,39 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   var bandaAnim = null;
   var cintilloAnim = null;
   var bandaNodos = [];      // clones de la banda activa (imagen, vídeo o texto)
+
+  // ── PANTALLA COMPLETA · detección automática (P2 del dueño): la app
+  //    identifica sola el modelo — kiosco o PWA standalone (ya está en
+  //    grande: no hace nada) o navegador normal (entra al PRIMER gesto:
+  //    un toque o tecla; el player no se recarga nunca así que dura
+  //    todo el día). El intento inicial falla silencioso donde el
+  //    navegador exige gesto.
+  function pantallaYaGrande() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return true;
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if (window.navigator && window.navigator.standalone === true) return true;
+    return false;
+  }
+  function pedirPantallaCompleta() {
+    var el = document.documentElement;
+    var f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!f) return;
+    try {
+      var p = f.call(el);
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+  function gestoPantallaCompleta() {
+    document.removeEventListener('pointerdown', gestoPantallaCompleta, true);
+    document.removeEventListener('keydown', gestoPantallaCompleta, true);
+    if (window.BannerTvRegistro) window.BannerTvRegistro.ocultarPistas();
+    if (!pantallaYaGrande()) pedirPantallaCompleta();
+  }
+  if (!pantallaYaGrande()) {
+    pedirPantallaCompleta();
+    document.addEventListener('pointerdown', gestoPantallaCompleta, true);
+    document.addEventListener('keydown', gestoPantallaCompleta, true);
+  }
 
   var $badge = document.getElementById('status-badge');
   var $slides = document.getElementById('slide-container');
@@ -131,7 +167,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
         avisar('TV sin registrar', true);
         window.BannerTvRegistro.iniciar(function () {
           cargarDatos(recibirDatos, respaldoOffline);
-        });
+        }, datos.setup || null);
         return;
       }
       if (datos.status === 'tv_inactivo') {

@@ -2,8 +2,8 @@
 ═════════════════════════════════════════════════════════════════════
 ARCHIVO:         admin.html
 PROYECTO:        INGeniusCloud | BannerTv
-RESPONSABILIDAD: Entrada de la app admin en GitHub Pages (producción): header centrado con solo el título, sección Mensaje de urgencia a todo lo ancho (texto, posición con miniatura, botón Encender/Apagar con centinela de 60 s), caja Programación con su propio header (Deshacer/Guardar + badge) y tablero de cantidadTv columnas; todo cambio queda pendiente hasta Guardar cambios y viaja EN LOTE por POST al /exec. ?app=Admin lleva aquí. El gemelo GAS es Admin_Script.html.
-VERSIÓN:         1.2
+RESPONSABILIDAD: Entrada de la app admin en GitHub Pages (producción): header con título centrado y botón [Tema], menú lateral de temas con muestras (preview sin guardar y GUARDAR con una sola llamada a guardarTema), cuerpo oculto hasta aplicar el tema del Partner (sin parpadeo, con acelerador local), sección Mensaje de urgencia a todo lo ancho y caja Programación con Guardar cambios en lote. Sus escrituras viajan por POST al /exec. ?app=Admin lleva aquí. El gemelo GAS es Admin_Script.html.
+VERSIÓN:         1.3
 DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Post_Script.js, js/Admin_Pizarra_Script.js, la URL /exec (pegada abajo)
 ═════════════════════════════════════════════════════════════════════
 -->
@@ -14,8 +14,9 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Pos
   <title>BannerTv · Admin</title>
   <link rel="stylesheet" href="css/Admin_CSS.css">
 </head>
-<body>
+<body class="esperando-tema">
 <header class="app-header">
+  <button type="button" class="btn-tema" id="btn-tema" title="Elegir el tema de color">Tema</button>
   <h1>Pizarra publicitaria <span class="cliente" id="header-cliente"></span></h1>
 </header>
 
@@ -75,6 +76,17 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Pos
     </div>
   </div>
 </div>
+<div class="menu-tema-velo" id="menu-tema-velo"></div>
+<aside class="menu-tema" id="menu-tema">
+  <div class="menu-tema-cab">
+    <h3>Temas de color</h3>
+    <div class="menu-tema-cab-botones">
+      <button type="button" class="btn btn-primary" id="btn-tema-guardar" disabled>Guardar</button>
+      <button type="button" class="btn-tema-x" id="btn-tema-cerrar" title="Cerrar sin guardar">✕</button>
+    </div>
+  </div>
+  <div class="menu-tema-lista" id="menu-tema-lista"></div>
+</aside>
 <div class="toast" id="toast"></div>
 <script src="js/Constantes.js"></script>
 <script src="js/Iconos.js"></script>
@@ -95,6 +107,7 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Pos
   window.BannerAdmin = {
     estado: {
       tvs: [], flota: null, renombrados: [], eliminados: [], marquesinas: [],
+      temas: [], idTema: 1,
       posts: [], filas: [], dirty: false, partner: null
     },
     drag: { actual: null },
@@ -120,6 +133,8 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Pos
           self.estado.tvs = datos.tvs || [];
           self.estado.flota = datos.flota || { limite: (datos.tvs || []).length, registrados: (datos.tvs || []).length };
           self.estado.marquesinas = datos.marquesinas || [];
+          self.estado.temas = datos.temas || [];
+          self.estado.idTema = datos.idTema || 1;
           self.estado.posts = datos.posts || [];
           self.estado.renombrados = [];
           self.estado.eliminados = [];
@@ -134,6 +149,7 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Pos
           self.estado.dirty = false;
           document.getElementById('header-cliente').textContent =
             self.estado.partner ? '· ' + self.estado.partner.nombre : '';
+          self.temas.cargar(self.estado.idTema, self.estado.temas);
           self.render();
         } else {
           self.toast('Error: ' + ((datos && datos.message) || 'desconocido'));
@@ -455,6 +471,128 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Pos
       }
     },
 
+    // ── TEMAS (COLORJSON de Setup + idTema del Partner): el cuerpo
+    //    llega oculto, el tema se aplica y SE REVELA — sin parpadeo.
+    //    El acelerador local pinta de una al reabrir y la confirmación
+    //    de la BD es silenciosa. El menú lateral hace PREVIEW sin
+    //    guardar; SOLO el botón Guardar llama a guardarTema (una
+    //    llamada); cerrar sin Guardar revierte al tema vigente.
+    temas: {
+      catalogo: [],
+      vigente: 1,
+      preview: null,
+      iniciar: function () {
+        var t = this;
+        document.getElementById('btn-tema').addEventListener('click', function () { t.abrir(); });
+        document.getElementById('btn-tema-cerrar').addEventListener('click', function () { t.cerrar(); });
+        document.getElementById('menu-tema-velo').addEventListener('click', function () { t.cerrar(); });
+        document.getElementById('btn-tema-guardar').addEventListener('click', function () { t.guardar(); });
+        try {
+          var local = JSON.parse(localStorage.getItem('bannertv_tema') || 'null');
+          if (local && local.idTema && local.colores) t.aplicar(local.idTema, local.colores);
+        } catch (e) {}
+        setTimeout(function () { document.body.classList.remove('esperando-tema'); }, 4000);
+      },
+      cargar: function (idTema, catalogo) {
+        this.catalogo = catalogo || [];
+        var tema = this.buscar(idTema);
+        if (!tema && this.catalogo.length) tema = this.catalogo[0];
+        if (tema) {
+          this.vigente = tema.idTema;
+          this.aplicar(tema.idTema, tema.colores);
+          try { localStorage.setItem('bannertv_tema', JSON.stringify(tema)); } catch (e) {}
+        }
+        document.body.classList.remove('esperando-tema');
+      },
+      buscar: function (idTema) {
+        for (var i = 0; i < this.catalogo.length; i++) {
+          if (Number(this.catalogo[i].idTema) === Number(idTema)) return this.catalogo[i];
+        }
+        return null;
+      },
+      aplicar: function (idTema, colores) {
+        document.documentElement.setAttribute('data-theme', 'tema-' + Number(idTema));
+        var raiz = document.documentElement.style;
+        var mapa = {
+          fondo_cuerpo: '--fondo-cuerpo', fondo_panel: '--fondo-panel',
+          fondo_tarjeta: '--fondo-tarjeta', primario: '--primario',
+          secundario: '--secundario', acento: '--acento',
+          texto_principal: '--texto-principal', texto_apagado: '--texto-apagado',
+          borde: '--borde', peligro: '--peligro', exito: '--exito',
+          advertencia: '--advertencia', informacion: '--informacion'
+        };
+        for (var llave in mapa) {
+          if (colores[llave]) raiz.setProperty(mapa[llave], colores[llave]);
+        }
+      },
+      abrir: function () {
+        this.preview = null;
+        this.construirLista();
+        document.getElementById('btn-tema-guardar').disabled = true;
+        document.getElementById('menu-tema').classList.add('abierto');
+        document.getElementById('menu-tema-velo').classList.add('abierto');
+      },
+      construirLista: function () {
+        var t = this;
+        var lista = document.getElementById('menu-tema-lista');
+        lista.innerHTML = '';
+        this.catalogo.forEach(function (tema) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'menu-tema-item' + (Number(tema.idTema) === Number(t.preview || t.vigente) ? ' selected' : '');
+          var muestras = document.createElement('span');
+          muestras.className = 'menu-tema-muestras';
+          (tema.muestras || []).forEach(function (color) {
+            var sw = document.createElement('span');
+            sw.style.background = color;
+            muestras.appendChild(sw);
+          });
+          b.appendChild(muestras);
+          var nom = document.createElement('span');
+          nom.className = 'menu-tema-nombre';
+          nom.textContent = tema.nombre;
+          b.appendChild(nom);
+          b.addEventListener('click', function () { t.previewTema(Number(tema.idTema)); });
+          lista.appendChild(b);
+        });
+      },
+      previewTema: function (idTema) {
+        var tema = this.buscar(idTema);
+        if (!tema) return;
+        this.preview = idTema;
+        this.aplicar(idTema, tema.colores);
+        this.construirLista();
+        document.getElementById('btn-tema-guardar').disabled = (this.preview === this.vigente);
+      },
+      cerrar: function () {
+        if (this.preview !== null && this.preview !== this.vigente) {
+          var tema = this.buscar(this.vigente);
+          if (tema) this.aplicar(this.vigente, tema.colores);
+        }
+        this.preview = null;
+        document.getElementById('menu-tema').classList.remove('abierto');
+        document.getElementById('menu-tema-velo').classList.remove('abierto');
+      },
+      guardar: function () {
+        var t = this;
+        var id = (this.preview !== null) ? this.preview : this.vigente;
+        window.BannerAdmin.llamar('guardarTema', { idTema: id }, function (resp) {
+          if (resp && resp.status === 'ok') {
+            t.vigente = id;
+            t.preview = null;
+            window.BannerAdmin.estado.idTema = id;
+            window.BannerAdmin.toast(resp.message || 'Tema guardado');
+            document.getElementById('menu-tema').classList.remove('abierto');
+            document.getElementById('menu-tema-velo').classList.remove('abierto');
+          } else {
+            window.BannerAdmin.toast('Error: ' + ((resp && resp.message) || 'desconocido'));
+          }
+        }, function () {
+          window.BannerAdmin.toast('Sin conexión con el backend.');
+        });
+      }
+    },
+
     init: function () {
       var self = this;
       document.getElementById('btn-add-post').addEventListener('click', function () {
@@ -470,6 +608,7 @@ DEPENDENCIAS:    css/Admin_CSS.css, js/Constantes.js, js/Iconos.js, js/Admin_Pos
       window.AdminPost.init(document.getElementById('galeria-list'));
       window.AdminPizarra.init(document.getElementById('board-head'), document.getElementById('rows'));
       this.urgencia.iniciar();
+      this.temas.iniciar();
       this.cargar();
     }
   };

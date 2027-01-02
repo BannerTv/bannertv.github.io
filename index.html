@@ -9,7 +9,7 @@ RESPONSABILIDAD: Entrada de la app de PRODUCCIÓN en GitHub Pages: la
                  ?app=Admin redirige al panel en GAS. El ?tv=N SOLO
                  existe en el modelo de pruebas GAS: en GitHub no
                  funciona (decisión del dueño).
-VERSIÓN:         1.5
+VERSIÓN:         1.6
 DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
                  js/Registro_Script.js,
                  la URL /exec del modelo GAS (pegada abajo)
@@ -21,6 +21,10 @@ DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BannerTv · Smart TV Signage</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="favicon-48.png" sizes="48x48">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="theme-color" content="hsl(217, 91%, 60%)">
   <link rel="stylesheet" href="css/Core_CSS.css">
 </head>
 <body>
@@ -46,6 +50,24 @@ DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
     }
   </script>
   <script src="js/Registro_Script.js"></script>
+  <script>
+    // ── PWA: service worker (instalabilidad) + captura del evento de
+    //    instalación para el botón «Crear acceso directo» del registro.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.BannerTvInstallEvt = e;
+      if (window.BannerTvPWAListo) window.BannerTvPWAListo();
+    });
+    window.addEventListener('appinstalled', function () {
+      window.BannerTvInstallEvt = null;
+      if (window.BannerTvPWAInstalado) window.BannerTvPWAInstalado();
+    });
+  </script>
   <script src="js/Constantes.js"></script>
   <script src="js/Core_Script.js"></script>
 </body>

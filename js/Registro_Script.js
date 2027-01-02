@@ -3,8 +3,8 @@
 ARCHIVO:         Registro_Script.html
 ESPEJO GITHUB:   github/js/Registro_Script.js (subir a GitHub Pages; editar en GAS y pegar el contenido)
 PROYECTO:        INGeniusCloud | BannerTv
-RESPONSABILIDAD: Pantalla del TV sin registrar: SOLO LECTURA — muestra el token grande, la hora viva con segundos y el nombre de la app; el registro lo hace el técnico desde el admin con ese token. El refresco de 60 s del Core detecta el registro y monta la programación.
-VERSIÓN:         1.1
+RESPONSABILIDAD: Pantalla del TV sin registrar: SOLO LECTURA — muestra el token grande con el COLOR OFICIAL de la BD, la hora viva con segundos y el nombre de la app; botón «Crear acceso directo» (instalación PWA) cuando el navegador lo ofrece y pista de pantalla completa al primer toque. El registro lo hace el técnico desde el admin con ese token. El refresco de 60 s del Core detecta el registro y monta la programación.
+VERSIÓN:         1.2
 DEPENDENCIAS:    Core_CSS.html (estilos del registro), index.html (Pages: define window.BANNERTV_DATA_URL y carga este espejo), backend resolverPorToken() por JSONP
 ════════════════════════════════════════════════════════════════════*/
 
@@ -13,6 +13,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos del registro), index.html (Pages: define
 
   var CLAVE_TOKEN = 'bannertv_token';
   var relojTimer = null;
+  var instalacionLista = false;
 
   // ── TOKEN del TV: se genera UNA vez y vive en el localStorage del
   //    navegador del TV (sobrevive reinicios; solo se pierde si borran
@@ -37,9 +38,25 @@ DEPENDENCIAS:    Core_CSS.html (estilos del registro), index.html (Pages: define
   //    (app, hora viva con segundos, token) y la instrucción. Sin
   //    formulario: el registro vive en el admin — el TV es SOLO
   //    LECTURA y su refresco de 60 s detecta el registro solo.
-  function iniciar() {
+  // ── COLOR OFICIAL (Setup.ROOTJSON.app.colorOficial): se aplica como
+  //    variable ANTES de pintar la pantalla (sin parpadeo) y con
+  //    respaldo en el CSS si la BD no trae nada.
+  function colorOficial(setup) {
+    var c = null;
+    try {
+      c = (setup && setup.app && setup.app.colorOficial) ? String(setup.app.colorOficial) : null;
+    } catch (e) { c = null; }
+    return c;
+  }
+
+  function iniciar(callback, setup) {
     var vieja = document.getElementById('registro');
     if (vieja) return;   // ya está pintada; el reloj sigue corriendo
+
+    document.documentElement.style.setProperty(
+      '--color-oficial',
+      colorOficial(setup) || getComputedStyle(document.documentElement).getPropertyValue('--color-oficial') || 'hsl(217, 91%, 60%)'
+    );
 
     var caja = document.createElement('div');
     caja.id = 'registro';
@@ -65,6 +82,47 @@ DEPENDENCIAS:    Core_CSS.html (estilos del registro), index.html (Pages: define
     ayuda.textContent = 'Registra este TV desde el panel admin con el token en pantalla.';
     caja.appendChild(ayuda);
 
+    // ── PISTA de pantalla completa (el navegador normal exige un
+    //    gesto; kiosco y PWA standalone ya están en grande y no la ven)
+    function yaGrande() {
+      if (document.fullscreenElement || document.webkitFullscreenElement) return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.navigator && window.navigator.standalone === true) return true;
+      return false;
+    }
+    if (!yaGrande()) {
+      var pista = document.createElement('div');
+      pista.className = 'registro-pista';
+      pista.textContent = 'Toca la pantalla para verla en grande';
+      caja.appendChild(pista);
+    }
+
+    // ── BOTÓN PWA «Crear acceso directo» (texto del Setup botonPWA):
+    //    solo si el navegador lo ofrece; se pinta con el COLOR OFICIAL
+    //    y desaparece al instalarse.
+    function pintarBotonPWA() {
+      if (!window.BannerTvInstallEvt || document.getElementById('btn-pwa')) return;
+      var btnPwa = document.createElement('button');
+      btnPwa.type = 'button';
+      btnPwa.className = 'btn-pwa';
+      btnPwa.id = 'btn-pwa';
+      var textoBoton = (setup && setup.app && setup.app.botonPWA) ? setup.app.botonPWA : 'Crear acceso directo';
+      btnPwa.textContent = textoBoton;
+      btnPwa.addEventListener('click', function () {
+        if (!window.BannerTvInstallEvt) return;
+        window.BannerTvInstallEvt.prompt();
+        window.BannerTvInstallEvt = null;
+        btnPwa.parentNode.removeChild(btnPwa);
+      });
+      caja.appendChild(btnPwa);
+    }
+    pintarBotonPWA();
+    window.BannerTvPWAListo = pintarBotonPWA;
+    window.BannerTvPWAInstalado = function () {
+      var b = document.getElementById('btn-pwa');
+      if (b) b.parentNode.removeChild(b);
+    };
+
     document.body.appendChild(caja);
 
     function tic() {
@@ -79,5 +137,10 @@ DEPENDENCIAS:    Core_CSS.html (estilos del registro), index.html (Pages: define
     relojTimer = setInterval(tic, 1000);
   }
 
-  window.BannerTvRegistro = { token: token, tokenCorto: tokenCorto, iniciar: iniciar };
+  function ocultarPistas() {
+    var pista = document.querySelector('.registro-pista');
+    if (pista) pista.parentNode.removeChild(pista);
+  }
+
+  window.BannerTvRegistro = { token: token, tokenCorto: tokenCorto, iniciar: iniciar, ocultarPistas: ocultarPistas };
 })();

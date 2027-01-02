@@ -9,12 +9,16 @@ RESPONSABILIDAD: Estilos del reproductor: lienzo negro a pantalla
                  de texto grande (.texto-banda), cintillo inferior
                  (#cintillo), pantalla de registro del TV (.registro)
                  y badge de estado abajo a la derecha.
-VERSIÓN:         1.6
+VERSIÓN:         1.7
 DEPENDENCIAS:    Core_Script.html (usa #slide-container, .slide,
                  #pano-container, #pano-img, #status-badge)
 ════════════════════════════════════════════════════════════════════*/
 
-/* Lienzo completo: negro, sin scroll, sin cursor (kiosco de TV) */
+/* Lienzo completo: negro, sin scroll, sin cursor (kiosco de TV).
+   COLOR OFICIAL centralizado (Setup.ROOTJSON.app.colorOficial): el
+   registro del TV y el botón PWA lo consumen; el aplicador lo
+   sobrescribe en vivo — sin valor en la BD queda este respaldo. */
+:root { --color-oficial: hsl(217, 91%, 60%); }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body {
   width: 100%;
@@ -168,9 +172,9 @@ html, body {
 }
 .registro-token {
   font-size: 9vh;
-  color: #EA580C;
+  color: var(--color-oficial);
   font-weight: 700;
-  border: 0.5vh solid #EA580C;
+  border: 0.5vh solid var(--color-oficial);
   border-radius: 2vh;
   padding: 1vh 5vh;
   letter-spacing: 1.2vh;
@@ -212,3 +216,28 @@ html, body {
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
 .aviso-linea .aco { font-weight: 800; }
+
+/* ── Pista de pantalla completa (solo navegador normal: kiosco y PWA
+   standalone ya están en grande y no la pintan) y BOTÓN PWA con el
+   COLOR OFICIAL — ambos viven en la pantalla de registro. */
+.registro-pista {
+  font-size: 2vh;
+  color: #6b7280;
+  letter-spacing: 0.2vh;
+}
+.btn-pwa {
+  padding: 1.6vh 4vh;
+  border: 0.4vh solid var(--color-oficial);
+  border-radius: 1.2vh;
+  background: transparent;
+  color: var(--color-oficial);
+  font-size: 2.6vh;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.btn-pwa:hover {
+  background: var(--color-oficial);
+  color: #000;
+}
